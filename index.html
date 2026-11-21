@@ -127,7 +127,9 @@ td .go{padding:3px 8px;font-size:12px}
 .frm .full{grid-column:1/-1}
 @media (max-width:420px){.frm{grid-template-columns:1fr}}
 .sr-only{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
-.filepick{display:block;text-align:center;cursor:pointer}
+.filewrap{position:relative;display:block;text-align:center;overflow:hidden}
+.filewrap input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:200px}
+#shPaste{min-height:90px;font-size:14px;white-space:pre;overflow:auto}
 .peek-year{display:inline-block;color:#fff;font-size:22px;font-weight:600;border-radius:12px;padding:4px 14px;margin:6px 0 10px}
 .ychip{display:inline-block;color:#fff;border-radius:6px;padding:0 6px;font-size:12px}
 .chk{display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:8px}
@@ -1246,9 +1248,14 @@ function sheetDialog(){
   openModal(`<h2>เปลี่ยนชีต / อำเภอ</h2>
     <p class="sub">ตอนนี้เปิด: <b>${esc(state.ss.name||'ชีตหลัก (ที่ติดตั้งเกม)')}</b>${isFileId(state.ss.id)?' (ไฟล์ในเครื่อง)':''}</p>
     <h3>เพิ่มไฟล์ใหม่</h3>
-    <label class="btn pri filepick" for="shFile">📂 เลือกไฟล์ Excel หรือ CSV</label>
-    <input id="shFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" class="sr-only">
-    <p class="note" style="margin-top:6px">ใน Google Sheet กด ⋮ → แชร์และส่งออก → บันทึกเป็น Excel (.xlsx) แล้วเลือกไฟล์นั้นที่นี่ ข้อมูลจะเก็บไว้ในเครื่องนี้เท่านั้น</p>
+    <div class="btn pri filewrap"><span id="fileLbl">📂 เลือกไฟล์ Excel หรือ CSV</span><input id="shFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values" aria-label="เลือกไฟล์ Excel หรือ CSV"></div>
+    <p class="note" style="margin-top:6px">ใน Google Sheet กด ⋮ → แชร์และส่งออก → บันทึกเป็น Excel (.xlsx) แล้วเลือกไฟล์นั้นที่นี่ · ถ้ากดแล้วหน้าเลือกไฟล์ไม่ขึ้น (แอปบางตัวไม่รองรับ) ให้เปิดหน้านี้ใน Chrome หรือใช้วิธี "วางข้อมูล" ด้านล่าง</p>
+    <h3>หรือ วางข้อมูลที่คัดลอกจากชีต</h3>
+    <p class="note" style="margin:0 0 6px">ในแอป Google ชีต เปิดแท็บปี → แตะช่อง A1 ค้างไว้แล้วเลือกทั้งหมด (หรือแตะหัวมุมซ้ายบน) → คัดลอก → กลับมาแตะช่องด้านล่างค้างไว้ → วาง ทำทีละแท็บได้ ปีงบดูจากคอลัมน์ C</p>
+    <textarea id="shPaste" placeholder="แตะค้างตรงนี้ แล้วเลือก วาง" autocomplete="off" spellcheck="false"></textarea>
+    <div class="filters" style="margin-top:6px"><input id="shPasteName" maxlength="40" placeholder="ตั้งชื่อ เช่น ลูกหนี้ นากลาง" value="${isFileId(state.ss.id)?esc(state.ss.name):''}"></div>
+    ${isFileId(state.ss.id)?`<label class="chk"><input type="checkbox" id="shAppend" checked> เพิ่มต่อในไฟล์ที่เปิดอยู่ (${esc(state.ss.name)})</label>`:''}
+    <div class="row" style="margin-top:4px"><button class="btn pri" id="shPasteGo">ใช้ข้อมูลที่วาง</button></div>
     ${files.length?`<h3>ไฟล์ในเครื่อง</h3><div class="list">${files.map(f=>`<div class="li"><div class="t">${esc(f.name)}${f.id===state.ss.id?' <span class="chip" style="background:#3d9a5b">เปิดอยู่</span>':''}<small>${f.count} กลุ่ม · ${esc((f.sheets||[]).length)} แท็บปี · เพิ่มเมื่อ ${new Date(f.ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}</small></div>
       ${f.id===state.ss.id?'':`<button class="go" data-ss="${esc(f.id)}" data-ssn="${esc(f.name)}">เปิด</button>`}<button class="hdel" data-fdel="${esc(f.id)}">ลบ</button></div>`).join('')}</div>`:''}
     ${DEMO?`<h3>ชุดข้อมูลตัวอย่าง</h3><div class="list">${demoList.map(([id,c])=>`<div class="li"><div class="t">${esc(c.name)}<small>ข้อมูลสมมติ</small></div><button class="go" data-ss="${esc(id)}" data-ssn="${esc(c.name)}">เปิด</button></div>`).join('')}</div>`:`
@@ -1266,9 +1273,18 @@ function sheetDialog(){
   const m=$('#shMain'); if(m) m.onclick=()=>{m.disabled=true;switchSheet('','')};
   $('#shFile').onchange=async e=>{
     const f=e.target.files&&e.target.files[0]; if(!f) return;
-    const lab=b.querySelector('.filepick'); lab.textContent='กำลังอ่านไฟล์…'; $('#shErr').textContent='';
+    const lab=$('#fileLbl'); lab.textContent='กำลังอ่านไฟล์…'; $('#shErr').textContent='';
     try{ const r=await importFile(f); toast('อ่านไฟล์แล้ว '+r.count+' กลุ่ม'); await switchSheet(r.id,r.name); }
     catch(err){ $('#shErr').textContent=err.message||String(err); lab.textContent='📂 เลือกไฟล์ Excel หรือ CSV'; e.target.value=''; }
+  };
+  $('#shPasteGo').onclick=async()=>{
+    const t=$('#shPaste').value; const go=$('#shPasteGo'); $('#shErr').textContent='';
+    if(!t.trim()){$('#shErr').textContent='ยังไม่ได้วางข้อมูล';return}
+    const ap=$('#shAppend'); const appendId=ap&&ap.checked?state.ss.id:'';
+    go.disabled=true; go.textContent='กำลังอ่าน…';
+    try{ const r=importPasted(t,$('#shPasteName').value.trim(),appendId);
+      toast(r.added!=null?'เพิ่มแล้ว '+r.added+' กลุ่ม (รวม '+r.count+')':'อ่านข้อมูลแล้ว '+r.count+' กลุ่ม'); await switchSheet(r.id,r.name); }
+    catch(err){ $('#shErr').textContent=err.message||String(err); go.disabled=false; go.textContent='ใช้ข้อมูลที่วาง'; }
   };
   b.querySelectorAll('[data-fdel]').forEach(x=>x.onclick=()=>{
     if(x.dataset.armed!=='1'){x.dataset.armed='1';x.textContent='ยืนยันลบ?';return}
@@ -1316,25 +1332,61 @@ async function importFile(file){
     const ws=wb.Sheets[name];
     const txt=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
     const raw=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
-    const h=txt.findIndex(r=>r.some(c=>String(c).includes('เลขที่สัญญา')));
-    if(h<0) continue;
     const nm=String(name).trim(), yearTab=/^ปี\s*\d+/.test(nm)?nm:(isCsv&&/ปี\s*\d+/.test(base)?base.match(/ปี\s*\d+/)[0]:'');
-    if(yearTab) sheets.add(yearTab);
-    for(let i=h+1;i<txt.length;i++){
-      const v=[];for(let j=0;j<10;j++){let x=txt[i][j];const rv=raw[i]&&raw[i][j];
-        if((j===2||j===3)&&typeof rv==='number') x=String(Math.round(rv)); // ปีงบ/เลขที่สัญญา ไม่ให้กลายเป็น 2.2E+11
-        v.push(String(x==null?'':x).trim())}
-      if(!v[3]&&!v[4]) continue;
-      let tab=yearTab; if(!tab){const y=v[2].replace(/\D/g,'');tab=y?'ปี '+y.slice(-2):'ปี ไม่ระบุ';sheets.add(tab)}
-      rows.push({sheet:tab,v});
-    }
+    tableToRows(txt,raw,yearTab,rows,sheets,false);
   }
   if(!rows.length) throw new Error('ไม่พบข้อมูลในไฟล์ ต้องมีหัวตาราง "เลขที่สัญญา" และคอลัมน์ A–J เรียงแบบเดียวกับชีตเดิม');
-  const id='file-'+Date.now().toString(36);
+  return saveDataset(base,rows,sheets);
+}
+// แปลงตาราง 2 มิติ (แถวหัวตารางมีคำว่า "เลขที่สัญญา") เป็นแถวข้อมูล 10 คอลัมน์
+function tableToRows(txt,raw,yearTab,rows,sheets,allowNoHeader){
+  let h=txt.findIndex(r=>r.some(c=>String(c).includes('เลขที่สัญญา')));
+  if(h<0){ if(!allowNoHeader) return; h=-1; }
+  if(yearTab&&h>=0) sheets.add(yearTab);
+  for(let i=h+1;i<txt.length;i++){
+    const v=[];for(let j=0;j<10;j++){let x=txt[i][j];const rv=raw&&raw[i]&&raw[i][j];
+      if((j===2||j===3)&&typeof rv==='number') x=String(Math.round(rv)); // ปีงบ/เลขที่สัญญา ไม่ให้กลายเป็น 2.2E+11
+      v.push(String(x==null?'':x).replace(/\s+/g,' ').trim())}
+    if(!v[3]&&!v[4]) continue;
+    if(String(v[3]).includes('เลขที่สัญญา')) continue; // หัวตารางซ้ำ (วางหลายแท็บต่อกัน)
+    let tab=yearTab; if(!tab){const y=v[2].replace(/\D/g,'');tab=y?'ปี '+y.slice(-2):'ปี ไม่ระบุ'}
+    sheets.add(tab); rows.push({sheet:tab,v});
+  }
+}
+function saveDataset(name,rows,sheets,appendId){
+  const id=appendId||'file-'+Date.now().toString(36);
+  let added=null;
+  if(appendId){
+    const old=store.get('vq2-demo-rows:'+id)||[]; const seen=new Set(old.map(r=>r.sheet+'|'+r.v[3]));
+    const fresh=rows.filter(r=>!seen.has(r.sheet+'|'+r.v[3])); added=fresh.length; rows=old.concat(fresh);
+    (fileMeta(id)?.sheets||[]).forEach(x=>sheets.add(x)); old.forEach(r=>sheets.add(r.sheet));
+  }
   try{ localStorage.setItem('vq2-demo-rows:'+id,JSON.stringify(rows)); }catch(e){ throw new Error('พื้นที่เก็บในเครื่องเต็ม ลองลบไฟล์เก่าที่ไม่ใช้ก่อน') }
-  const meta={id,name:base,count:rows.length,sheets:[...sheets].sort((a,b)=>sheetToYear(a).localeCompare(sheetToYear(b))),ts:Date.now()};
-  store.set('vq-files',[meta,...fileList()]);
-  return meta;
+  const prev=fileMeta(id);
+  const meta={id,name:name||prev?.name||('ข้อมูลที่วาง '+new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short'})),count:rows.length,
+    sheets:[...sheets].sort((a,b)=>sheetToYear(a).localeCompare(sheetToYear(b))),ts:prev?.ts||Date.now()};
+  store.set('vq-files',[meta,...fileList().filter(f=>f.id!==id)]);
+  return {...meta,added};
+}
+// อ่านข้อความที่วาง (คัดลอกจาก Google ชีต = คั่นด้วยแท็บ, หรือ CSV คั่นด้วยจุลภาค)
+function parseDelimited(t,d){const out=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){ if(c==='"'){ if(t[i+1]==='"'){f+='"';i++} else q=false } else f+=c }
+    else if(c==='"'&&f==='') q=true;
+    else if(c===d){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&t[i+1]==='\n')i++; row.push(f);out.push(row);row=[];f='' }
+    else f+=c }
+  if(f!==''||row.length){row.push(f);out.push(row)}
+  return out}
+function importPasted(text,name,appendId){
+  const d=text.includes('\t')?'\t':',';
+  const tbl=parseDelimited(text,d).filter(r=>r.some(c=>String(c).trim()));
+  if(!tbl.length) throw new Error('ไม่พบข้อมูลในข้อความที่วาง');
+  const rows=[],sheets=new Set();
+  const wide=tbl.filter(r=>r.length>=9).length>=Math.ceil(tbl.length/2);
+  tableToRows(tbl,null,'',rows,sheets,wide);
+  if(!rows.length) throw new Error('อ่านข้อมูลไม่ได้ ต้องคัดลอกให้ครบคอลัมน์ A–J (จังหวัด ถึง สถานะโครงการ) และมีหัวตาราง "เลขที่สัญญา" หรือคัดลอกทั้งแถว');
+  return saveDataset(name,rows,sheets,appendId);
 }
 function removeFile(id){
   store.set('vq-files',fileList().filter(f=>f.id!==id));
