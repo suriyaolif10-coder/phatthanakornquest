@@ -126,6 +126,8 @@ td .go{padding:3px 8px;font-size:12px}
 .frm{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .frm .full{grid-column:1/-1}
 @media (max-width:420px){.frm{grid-template-columns:1fr}}
+.sr-only{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.filepick{display:block;text-align:center;cursor:pointer}
 .peek-year{display:inline-block;color:#fff;font-size:22px;font-weight:600;border-radius:12px;padding:4px 14px;margin:6px 0 10px}
 .ychip{display:inline-block;color:#fff;border-radius:6px;padding:0 6px;font-size:12px}
 .chk{display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:8px}
@@ -246,7 +248,12 @@ const DEMO_SETS={
   'demo-naklang':{name:'ตัวอย่าง อ.นากลาง',amp:'นากลาง',seed:11,tbs:[['นากลาง',18],['ด่านช้าง',15],['กุดดินจี่',14],['ฝั่งแดง',12],['เก่ากลอย',10],['โนนเมือง',9],['อุทัยสวรรค์',8],['ดงสวรรค์',6],['กุดแห่',5]]},
 };
 const demoKey=k=>k+(state.ss.id?':'+state.ss.id:'');
-function demoStoreRows(){let r=store.get(demoKey('vq2-demo-rows'));if(!Array.isArray(r)){r=demoRows(DEMO_SETS[state.ss.id]||DEMO_SETS['']);store.set(demoKey('vq2-demo-rows'),r)}return r}
+// ไฟล์ที่นำเข้า (Excel/CSV) เก็บไว้ในเครื่องนี้เท่านั้น ใช้งานแบบออฟไลน์ ไม่ส่งข้อมูลไปไหน
+const isFileId=id=>String(id||'').startsWith('file-');
+const isLocal=()=>DEMO||isFileId(state.ss.id);
+function fileList(){return store.get('vq-files')||[]}
+function fileMeta(id){return fileList().find(f=>f.id===id)}
+function demoStoreRows(){let r=store.get(demoKey('vq2-demo-rows'));if(!Array.isArray(r)&&isFileId(state.ss.id))throw new Error('ไม่พบข้อมูลไฟล์นี้ในเครื่องแล้ว ให้เพิ่มไฟล์ใหม่อีกครั้ง');if(!Array.isArray(r)){r=demoRows(DEMO_SETS[state.ss.id]||DEMO_SETS['']);store.set(demoKey('vq2-demo-rows'),r)}return r}
 function demoRows(cfg){ // ข้อมูลสมมติ โครงสร้างเหมือนชีตจริง ไม่มีชื่อคนจริง
   const R=rng(cfg.seed), tbs=cfg.tbs, amp=cfg.amp;
   const pj=['ทอผ้ามัดหมี่','ทอผ้าพื้นเมือง','แปรรูปปลา','ปลูกเห็ดฟาง','ทำไม้กวาดดอกหญ้า','เลี้ยงโค','ขนมไทย','สานตะกร้า','เย็บผ้า','ปลาร้าข้ามปี'];
@@ -260,11 +267,12 @@ function demoRows(cfg){ // ข้อมูลสมมติ โครงสร�
 }
 const api = {
   async load(){
-    if(GAS){ const r=await gasCall('apiLoad',{ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'โหลดข้อมูลไม่ได้'); return r; }
-    return {ok:true, ssName:(DEMO_SETS[state.ss.id]||DEMO_SETS['']).name, rows:demoStoreRows(), sheets:['ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get(demoKey('vq2-demo-log'))||[]};
+    if(GAS&&!isLocal()){ const r=await gasCall('apiLoad',{ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'โหลดข้อมูลไม่ได้'); return r; }
+    const fm=fileMeta(state.ss.id);
+    return {ok:true, ssName:fm?fm.name:(DEMO_SETS[state.ss.id]||DEMO_SETS['']).name, rows:demoStoreRows(), sheets:fm?fm.sheets:['ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get(demoKey('vq2-demo-log'))||[]};
   },
   async saveContract(p){
-    if(GAS){ const r=await gasCall('apiSaveContract',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'บันทึกไม่สำเร็จ'); return; }
+    if(GAS&&!isLocal()){ const r=await gasCall('apiSaveContract',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'บันทึกไม่สำเร็จ'); return; }
     const rows=demoStoreRows(); const v=[p.prov,p.amp,sheetToYear(p.sheet),p.contract,p.project,p.proposer,p.addr,(+p.loan||0).toLocaleString('en-US',{minimumFractionDigits:2}),p.pay,p.proj];
     const dupIdx=rows.findIndex(r=>r.sheet===p.sheet&&r.v[3]===p.contract);
     if(p.orig){ const i=rows.findIndex(r=>r.sheet===(p.origSheet||p.sheet)&&r.v[3]===p.orig); if(i<0) throw new Error('ไม่พบสัญญาเดิม');
@@ -273,16 +281,16 @@ const api = {
     store.set(demoKey('vq2-demo-rows'),rows);
   },
   async deleteContract(p){
-    if(GAS){ const r=await gasCall('apiDeleteContract',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
+    if(GAS&&!isLocal()){ const r=await gasCall('apiDeleteContract',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
     const rows=demoStoreRows(); const i=rows.findIndex(r=>r.sheet===p.sheet&&r.v[3]===p.contract); if(i<0) throw new Error('ไม่พบสัญญานี้');
     rows.splice(i,1); store.set(demoKey('vq2-demo-rows'),rows);
   },
   async deleteLog(p){
-    if(GAS){ const r=await gasCall('apiDeleteLog',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
+    if(GAS&&!isLocal()){ const r=await gasCall('apiDeleteLog',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
     const log=(store.get(demoKey('vq2-demo-log'))||[]).filter(e=>!(p.id?e.id===p.id:(e.ts===p.ts&&e.key===p.key))); store.set(demoKey('vq2-demo-log'),log);
   },
   async submit(p){
-    if(GAS){ const r=await gasCall('apiSubmit',{...p,ssId:state.ss.id}); if(!r||!r.ok){const e=new Error((r&&r.error)||'บันทึกไม่สำเร็จ');e.fatal=true;throw e} return r.entry; }
+    if(GAS&&!isLocal()){ const r=await gasCall('apiSubmit',{...p,ssId:state.ss.id}); if(!r||!r.ok){const e=new Error((r&&r.error)||'บันทึกไม่สำเร็จ');e.fatal=true;throw e} return r.entry; }
     const entry={ts:new Date().toISOString(),player:p.player,key:p.key,result:p.result,amount:p.amount,appt:p.appt,note:p.note,exp:RESULTS[p.result].exp,id:p.id||''};
     const log=store.get(demoKey('vq2-demo-log'))||[]; log.push(entry); store.set(demoKey('vq2-demo-log'),log); return entry;
   }
@@ -1232,29 +1240,46 @@ async function switchSheet(id,name){
   }
 }
 function sheetDialog(){
-  const rec=recentSheets().filter(x=>x.id!==state.ss.id);
+  const rec=recentSheets().filter(x=>x.id!==state.ss.id&&!isFileId(x.id));
+  const files=fileList();
   const demoList=DEMO?Object.entries(DEMO_SETS).filter(([id])=>id!==state.ss.id):[];
   openModal(`<h2>เปลี่ยนชีต / อำเภอ</h2>
-    <p class="sub">ตอนนี้เปิด: <b>${esc(state.ss.name||'ชีตหลัก (ที่ติดตั้งเกม)')}</b></p>
+    <p class="sub">ตอนนี้เปิด: <b>${esc(state.ss.name||'ชีตหลัก (ที่ติดตั้งเกม)')}</b>${isFileId(state.ss.id)?' (ไฟล์ในเครื่อง)':''}</p>
+    <h3>เพิ่มไฟล์ใหม่</h3>
+    <label class="btn pri filepick" for="shFile">📂 เลือกไฟล์ Excel หรือ CSV</label>
+    <input id="shFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" class="sr-only">
+    <p class="note" style="margin-top:6px">ใน Google Sheet กด ⋮ → แชร์และส่งออก → บันทึกเป็น Excel (.xlsx) แล้วเลือกไฟล์นั้นที่นี่ ข้อมูลจะเก็บไว้ในเครื่องนี้เท่านั้น</p>
+    ${files.length?`<h3>ไฟล์ในเครื่อง</h3><div class="list">${files.map(f=>`<div class="li"><div class="t">${esc(f.name)}${f.id===state.ss.id?' <span class="chip" style="background:#3d9a5b">เปิดอยู่</span>':''}<small>${f.count} กลุ่ม · ${esc((f.sheets||[]).length)} แท็บปี · เพิ่มเมื่อ ${new Date(f.ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}</small></div>
+      ${f.id===state.ss.id?'':`<button class="go" data-ss="${esc(f.id)}" data-ssn="${esc(f.name)}">เปิด</button>`}<button class="hdel" data-fdel="${esc(f.id)}">ลบ</button></div>`).join('')}</div>`:''}
     ${DEMO?`<h3>ชุดข้อมูลตัวอย่าง</h3><div class="list">${demoList.map(([id,c])=>`<div class="li"><div class="t">${esc(c.name)}<small>ข้อมูลสมมติ</small></div><button class="go" data-ss="${esc(id)}" data-ssn="${esc(c.name)}">เปิด</button></div>`).join('')}</div>`:`
     <label class="f" for="shUrl">วางลิงก์ Google Sheet ของอำเภออื่น</label>
     <input id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off">
     <div class="row"><button class="btn pri" id="shOpen">เปิดชีตนี้</button>${state.ss.id?'<button class="btn" id="shMain">กลับชีตหลัก</button>':''}</div>
     ${rec.length?`<h3>ชีตที่เคยเปิด</h3><div class="list">${rec.map(x=>`<div class="li"><div class="t">${esc(x.name||'ชีตหลัก')}<small>${x.id?esc(x.id.slice(0,10))+'…':'ชีตที่ติดตั้งเกม'}</small></div><button class="go" data-ss="${esc(x.id)}" data-ssn="${esc(x.name||'')}">เปิด</button></div>`).join('')}</div>`:''}`}
     <div class="err" id="shErr"></div>
-    <p class="note">ชีตใหม่ต้องมีแท็บชื่อขึ้นต้นด้วย "ปี" และคอลัมน์ A–J แบบเดียวกัน บัญชี Google นี้ต้องมีสิทธิ์แก้ไขชีตนั้น ผลลงพื้นที่และถังขยะจะแยกเก็บในชีตของแต่ละอำเภอ สมุดในเครื่องก็แยกตามชีต</p>
+    <p class="note">ไฟล์/ชีตต้องมีหัวตาราง "เลขที่สัญญา" และคอลัมน์ A–J เรียงแบบเดียวกับชีตเดิม แท็บที่ชื่อขึ้นต้นด้วย "ปี" จะใช้เป็นปีงบ${DEMO?'':' · ลิงก์ Google Sheet: บัญชีนี้ต้องมีสิทธิ์แก้ไขชีตนั้น ผลลงพื้นที่และถังขยะจะเก็บในชีตของอำเภอนั้น'} · ไฟล์ในเครื่อง: ข้อมูลและการแก้ไขอยู่ในโทรศัพท์นี้เท่านั้น ไม่ส่งขึ้น Google Sheet</p>
     <div class="row"><button class="btn" data-close>ปิด</button></div>`);
   const b=$('#modalBody');
   b.querySelectorAll('[data-ss]').forEach(x=>x.onclick=()=>{x.disabled=true;x.textContent='กำลังโหลด…';switchSheet(x.dataset.ss,x.dataset.ssn)});
   const o=$('#shOpen'); if(o) o.onclick=()=>{const id=sheetIdFrom($('#shUrl').value);if(!id){$('#shErr').textContent='ลิงก์ไม่ถูกต้อง ให้คัดลอกลิงก์จากแถบที่อยู่ตอนเปิด Google Sheet';return}
     o.disabled=true;o.textContent='กำลังโหลด…';switchSheet(id,'').finally(()=>{if(o.isConnected){o.disabled=false;o.textContent='เปิดชีตนี้'}})};
   const m=$('#shMain'); if(m) m.onclick=()=>{m.disabled=true;switchSheet('','')};
+  $('#shFile').onchange=async e=>{
+    const f=e.target.files&&e.target.files[0]; if(!f) return;
+    const lab=b.querySelector('.filepick'); lab.textContent='กำลังอ่านไฟล์…'; $('#shErr').textContent='';
+    try{ const r=await importFile(f); toast('อ่านไฟล์แล้ว '+r.count+' กลุ่ม'); await switchSheet(r.id,r.name); }
+    catch(err){ $('#shErr').textContent=err.message||String(err); lab.textContent='📂 เลือกไฟล์ Excel หรือ CSV'; e.target.value=''; }
+  };
+  b.querySelectorAll('[data-fdel]').forEach(x=>x.onclick=()=>{
+    if(x.dataset.armed!=='1'){x.dataset.armed='1';x.textContent='ยืนยันลบ?';return}
+    removeFile(x.dataset.fdel); if(state.ss.id===x.dataset.fdel) switchSheet('',''); else sheetDialog();
+  });
 }
 function resetDialog(){
   let pend=0; try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(JKEY_BASE))pend+=(store.get(k)||[]).filter(j=>j.status==='pending').length}}catch(e){}
   openModal(`<h2>รีเซ็ตข้อมูลในเครื่อง</h2>
     <p class="sub">ล้างเฉพาะข้อมูลที่เก็บในโทรศัพท์เครื่องนี้ แล้วกลับไปหน้าเข้าเกม</p>
-    <div class="kv"><b>จะล้าง</b><span>ชื่อพัฒนากร · ชีตที่เลือกและรายการชีตที่เคยเปิด · สมุดบันทึกในเครื่องทุกชีต${DEMO?' · ข้อมูลตัวอย่างที่แก้ไว้':''}</span>
+    <div class="kv"><b>จะล้าง</b><span>ชื่อพัฒนากร · ชีตที่เลือกและรายการชีตที่เคยเปิด · ไฟล์ที่เพิ่มไว้ในเครื่อง · สมุดบันทึกในเครื่องทุกชีต${DEMO?' · ข้อมูลตัวอย่างที่แก้ไว้':''}</span>
       <b>ไม่ล้าง</b><span>ข้อมูลใน Google Sheet ทั้งหมด (แท็บปี บันทึกติดตาม ถังขยะ)</span></div>
     ${pend?`<p class="err">มีบันทึก ${pend} รายการที่ยังไม่ได้ส่งเข้าชีต ถ้ารีเซ็ตตอนนี้จะหายไป ควรกด "ส่งที่ค้าง" ในสมุดก่อน</p>`:''}
     <div class="row"><button class="btn" data-close>ยกเลิก</button><button class="btn danger" id="rsGo">${pend?'ยืนยัน (ทิ้ง '+pend+' รายการ)':'รีเซ็ต'}</button></div>`);
@@ -1270,6 +1295,53 @@ function resetDialog(){
 $('#btnSheet').addEventListener('click',sheetDialog);
 $('#btnReset').addEventListener('click',resetDialog);
 updateSheetLabel();
+
+
+// ===================== เพิ่มไฟล์ใหม่ (Excel / CSV) =====================
+let xlsxLoading=null;
+function loadXLSX(){
+  if(window.XLSX) return Promise.resolve();
+  return xlsxLoading||(xlsxLoading=new Promise((res,rej)=>{const sc=document.createElement('script');
+    sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>res();sc.onerror=()=>{xlsxLoading=null;rej(new Error('โหลดตัวอ่านไฟล์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่'))};document.head.appendChild(sc)}));
+}
+async function importFile(file){
+  if(file.size>15*1024*1024) throw new Error('ไฟล์ใหญ่เกินไป (เกิน 15 MB)');
+  await loadXLSX();
+  const isCsv=/\.csv$/i.test(file.name)||file.type==='text/csv';
+  let wb; try{ wb=isCsv?XLSX.read(await file.text(),{type:'string'}):XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array'}); }
+  catch(e){ throw new Error('อ่านไฟล์นี้ไม่ได้ ใช้ไฟล์ .xlsx หรือ .csv') }
+  const rows=[], sheets=new Set();
+  const base=file.name.replace(/\.(xlsx|xls|csv)$/i,'');
+  for(const name of wb.SheetNames){
+    const ws=wb.Sheets[name];
+    const txt=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+    const raw=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+    const h=txt.findIndex(r=>r.some(c=>String(c).includes('เลขที่สัญญา')));
+    if(h<0) continue;
+    const nm=String(name).trim(), yearTab=/^ปี\s*\d+/.test(nm)?nm:(isCsv&&/ปี\s*\d+/.test(base)?base.match(/ปี\s*\d+/)[0]:'');
+    if(yearTab) sheets.add(yearTab);
+    for(let i=h+1;i<txt.length;i++){
+      const v=[];for(let j=0;j<10;j++){let x=txt[i][j];const rv=raw[i]&&raw[i][j];
+        if((j===2||j===3)&&typeof rv==='number') x=String(Math.round(rv)); // ปีงบ/เลขที่สัญญา ไม่ให้กลายเป็น 2.2E+11
+        v.push(String(x==null?'':x).trim())}
+      if(!v[3]&&!v[4]) continue;
+      let tab=yearTab; if(!tab){const y=v[2].replace(/\D/g,'');tab=y?'ปี '+y.slice(-2):'ปี ไม่ระบุ';sheets.add(tab)}
+      rows.push({sheet:tab,v});
+    }
+  }
+  if(!rows.length) throw new Error('ไม่พบข้อมูลในไฟล์ ต้องมีหัวตาราง "เลขที่สัญญา" และคอลัมน์ A–J เรียงแบบเดียวกับชีตเดิม');
+  const id='file-'+Date.now().toString(36);
+  try{ localStorage.setItem('vq2-demo-rows:'+id,JSON.stringify(rows)); }catch(e){ throw new Error('พื้นที่เก็บในเครื่องเต็ม ลองลบไฟล์เก่าที่ไม่ใช้ก่อน') }
+  const meta={id,name:base,count:rows.length,sheets:[...sheets].sort((a,b)=>sheetToYear(a).localeCompare(sheetToYear(b))),ts:Date.now()};
+  store.set('vq-files',[meta,...fileList()]);
+  return meta;
+}
+function removeFile(id){
+  store.set('vq-files',fileList().filter(f=>f.id!==id));
+  try{['vq2-demo-rows:','vq2-demo-log:','vq-journal:'].forEach(k=>localStorage.removeItem(k+id))}catch(e){}
+  store.set('vq-ss-recent',recentSheets().filter(x=>x.id!==id));
+  toast('ลบไฟล์ออกจากเครื่องแล้ว');
+}
 
 // ===================== เริ่มเกม =====================
 async function loadData(keepPos){
