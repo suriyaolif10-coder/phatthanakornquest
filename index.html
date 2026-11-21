@@ -120,6 +120,12 @@ td .go{padding:3px 8px;font-size:12px}
 .fchip{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(190px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;max-width:calc(100% - 40px);box-sizing:border-box;background:rgba(36,50,31,.9);color:#fff;border-radius:999px;padding:5px 6px 5px 14px;font-size:13px}
 .fchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .fchip button{flex:none;border:0;background:#fff;color:var(--ink);border-radius:50%;width:26px;height:26px;font-size:14px;padding:0}
+.btn.danger{background:#d93b3b;color:#fff}
+.btn.small{flex:0 0 auto;padding:6px 12px;font-size:14px}
+.hdel{border:0;background:none;color:#b3261e;font:inherit;font-size:12px;text-decoration:underline;padding:0 4px;cursor:pointer}
+.frm{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.frm .full{grid-column:1/-1}
+@media (max-width:420px){.frm{grid-template-columns:1fr}}
 .peek-year{display:inline-block;color:#fff;font-size:22px;font-weight:600;border-radius:12px;padding:4px 14px;margin:6px 0 10px}
 .ychip{display:inline-block;color:#fff;border-radius:6px;padding:0 6px;font-size:12px}
 .chk{display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:8px}
@@ -170,6 +176,7 @@ td .go{padding:3px 8px;font-size:12px}
       <button class="ibtn" id="btnList" aria-label="ค้นหากลุ่ม">ค้นหา</button>
       <button class="ibtn" id="btnSum" aria-label="สรุปข้อมูลกลุ่ม">สรุป</button>
       <button class="ibtn" id="btnBook" aria-label="สมุดบันทึกในเครื่อง">สมุด<span class="badge" id="pendBadge" hidden>0</span></button>
+      <button class="ibtn" id="btnManage" aria-label="จัดการข้อมูลกลุ่ม">จัดการ</button>
       <button class="ibtn" id="zOut" aria-label="ซูมออก ดูภาพกว้าง">−</button>
       <button class="ibtn" id="zIn" aria-label="ซูมเข้า">+</button>
       <button class="ibtn" id="zAll" aria-label="ดูทั้งอำเภอ">ทั้ง<br>แผนที่</button>
@@ -231,6 +238,7 @@ const store = {
   set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
 };
 function gasCall(fn,...args){return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args))}
+function demoStoreRows(){let r=store.get('vq2-demo-rows');if(!Array.isArray(r)){r=demoRows();store.set('vq2-demo-rows',r)}return r}
 function demoRows(){ // ข้อมูลสมมติ โครงสร้างเหมือนชีตจริง ไม่มีชื่อคนจริง
   const R=rng(7), tbs=[['บ้านถิ่น',30],['กุดดู่',24],['โคกใหญ่',22],['หนองเรือ',14],['บ้านค้อ',12],['นิคมพัฒนา',9],['โนนเมือง',8],['โนนสัง',8],['โคกม่วง',5],['ปางกู่',4]];
   const pj=['ทอผ้ามัดหมี่','ทอผ้าพื้นเมือง','แปรรูปปลา','ปลูกเห็ดฟาง','ทำไม้กวาดดอกหญ้า','เลี้ยงโค','ขนมไทย','สานตะกร้า','เย็บผ้า','ปลาร้าข้ามปี'];
@@ -245,11 +253,29 @@ function demoRows(){ // ข้อมูลสมมติ โครงสร้�
 const api = {
   async load(){
     if(GAS){ const r=await gasCall('apiLoad'); if(!r||!r.ok) throw new Error((r&&r.error)||'โหลดข้อมูลไม่ได้'); return r; }
-    return {ok:true, rows:demoRows(), sheets:['ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get('vq2-demo-log')||[]};
+    return {ok:true, rows:demoStoreRows(), sheets:['ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get('vq2-demo-log')||[]};
+  },
+  async saveContract(p){
+    if(GAS){ const r=await gasCall('apiSaveContract',p); if(!r||!r.ok) throw new Error((r&&r.error)||'บันทึกไม่สำเร็จ'); return; }
+    const rows=demoStoreRows(); const v=[p.prov,p.amp,sheetToYear(p.sheet),p.contract,p.project,p.proposer,p.addr,(+p.loan||0).toLocaleString('en-US',{minimumFractionDigits:2}),p.pay,p.proj];
+    const dupIdx=rows.findIndex(r=>r.sheet===p.sheet&&r.v[3]===p.contract);
+    if(p.orig){ const i=rows.findIndex(r=>r.sheet===(p.origSheet||p.sheet)&&r.v[3]===p.orig); if(i<0) throw new Error('ไม่พบสัญญาเดิม');
+      if(dupIdx>=0&&dupIdx!==i) throw new Error('เลขที่สัญญานี้มีอยู่แล้วในแท็บ '+p.sheet); rows[i]={sheet:p.sheet,v}; }
+    else { if(dupIdx>=0) throw new Error('เลขที่สัญญานี้มีอยู่แล้วในแท็บ '+p.sheet); rows.push({sheet:p.sheet,v}); }
+    store.set('vq2-demo-rows',rows);
+  },
+  async deleteContract(p){
+    if(GAS){ const r=await gasCall('apiDeleteContract',p); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
+    const rows=demoStoreRows(); const i=rows.findIndex(r=>r.sheet===p.sheet&&r.v[3]===p.contract); if(i<0) throw new Error('ไม่พบสัญญานี้');
+    rows.splice(i,1); store.set('vq2-demo-rows',rows);
+  },
+  async deleteLog(p){
+    if(GAS){ const r=await gasCall('apiDeleteLog',p); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
+    const log=(store.get('vq2-demo-log')||[]).filter(e=>!(p.id?e.id===p.id:(e.ts===p.ts&&e.key===p.key))); store.set('vq2-demo-log',log);
   },
   async submit(p){
     if(GAS){ const r=await gasCall('apiSubmit',p); if(!r||!r.ok){const e=new Error((r&&r.error)||'บันทึกไม่สำเร็จ');e.fatal=true;throw e} return r.entry; }
-    const entry={ts:new Date().toISOString(),player:p.player,key:p.key,result:p.result,amount:p.amount,appt:p.appt,note:p.note,exp:RESULTS[p.result].exp};
+    const entry={ts:new Date().toISOString(),player:p.player,key:p.key,result:p.result,amount:p.amount,appt:p.appt,note:p.note,exp:RESULTS[p.result].exp,id:p.id||''};
     const log=store.get('vq2-demo-log')||[]; log.push(entry); store.set('vq2-demo-log',log); return entry;
   }
 };
@@ -705,6 +731,7 @@ $('#btnList').addEventListener('click',()=>boardDialog());
 $('#btnSum').addEventListener('click',summaryDialog);
 $('#btnBook').addEventListener('click',()=>journalDialog());
 $('#btnMe').addEventListener('click',()=>setCamMode('follow'));
+$('#btnManage').addEventListener('click',()=>manageDialog());
 $('#fchipX').addEventListener('click',()=>{state.mapFilter=null;updateFilterChip();toast('แสดงทุกบ้านแล้ว')});
 $('#fchipTxt').addEventListener('click',()=>boardDialog());
 addEventListener('online',()=>syncPending());
@@ -910,7 +937,7 @@ function questDialog(c){
       <b>สถานะหนี้</b><span>${chip(c.st)} ${c.pay&&c.pay!==c.st.label?esc(c.pay):''}</span>
       <b>โครงการ</b><span>${/คดี/.test(c.proj)?`<span class="chip" style="background:#5b4630">${esc(c.proj)}</span>`:esc(c.proj||'-')}</span>
     </div>
-    ${hist.length?`<div class="hist">${hist.map(e=>`<div><b>${new Date(e.ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}</b> ${esc(RESULTS[e.result]?RESULTS[e.result].label:e.result)}${+e.amount?' '+baht(e.amount):''}${e.appt?' นัด '+esc(e.appt):''} · ${esc(e.player)}${e.note?'<br>'+esc(e.note):''}</div>`).join('')}</div>`:''}
+    ${hist.length?`<div class="hist">${hist.map(e=>`<div><b>${new Date(e.ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}</b> ${esc(RESULTS[e.result]?RESULTS[e.result].label:e.result)}${+e.amount?' '+baht(e.amount):''}${e.appt?' นัด '+esc(e.appt):''} · ${esc(e.player)}${e.note?'<br>'+esc(e.note):''} <button class="hdel" data-dellog="${state.log.indexOf(e)}">ลบ</button></div>`).join('')}</div>`:''}
     ${paid?`<p class="sub">กลุ่มนี้ชำระครบตามสัญญาแล้ว</p><div class="row"><button class="btn" data-close>ปิด</button></div>`:`
     <div class="opts" role="group" aria-label="ผลการลงพื้นที่">
       ${Object.entries(RESULTS).map(([k,r])=>`<button class="opt" data-r="${k}" aria-pressed="false">${r.label}<small>${r.hint} · +${r.exp} EXP</small></button>`).join('')}
@@ -920,8 +947,12 @@ function questDialog(c){
     <label class="f" for="qnote">บันทึก</label><textarea id="qnote" maxlength="300" placeholder="เช่น กิจการยังดำเนินอยู่ ขอผ่อนเดือนละ 2,000"></textarea>
     <div class="err" id="qerr"></div>
     <div class="row"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="qsend" disabled>บันทึกผล</button></div>
-    <p class="note">เกมไม่แก้สถานะในชีตปีงบเดิม ผลจะบันทึกในชีต "บันทึกติดตาม" · คุยอย่างสุภาพ เก็บเรื่องหนี้เป็นความลับ ติดต่อได้ 08:00–20:00 น. (วันหยุด 08:00–18:00 น.)</p>`}`);
+    <p class="note">เกมไม่แก้สถานะในชีตปีงบเดิม ผลจะบันทึกในชีต "บันทึกติดตาม" · คุยอย่างสุภาพ เก็บเรื่องหนี้เป็นความลับ ติดต่อได้ 08:00–20:00 น. (วันหยุด 08:00–18:00 น.)</p>`}
+    <div class="row" style="border-top:1px dashed #cfc7ac;padding-top:10px"><button class="btn small" id="qEdit">แก้ไขข้อมูลกลุ่ม</button><button class="btn small" id="qDel" style="color:#b3261e">ลบกลุ่มนี้</button></div>`);
   const body=$('#modalBody'); let pick=null;
+  $('#qEdit').onclick=()=>contractForm(c);
+  $('#qDel').onclick=()=>deleteContractDialog(c);
+  body.querySelectorAll('[data-dellog]').forEach(b=>b.onclick=()=>confirmDeleteLog(b,state.log[+b.dataset.dellog],()=>questDialog(c)));
   body.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
     pick=b.dataset.r; body.querySelectorAll('.opt').forEach(o=>o.setAttribute('aria-pressed',o===b));
     $('#amtWrap').hidden=pick!=='paid'; $('#apWrap').hidden=pick!=='appt'; $('#qsend').disabled=false;
@@ -936,11 +967,12 @@ function questDialog(c){
     const before=lvl(myExp()).lv;
     const payload={player:state.player,key:c.key,sheet:c.sheet,contract:c.contract,project:c.project,tambon:c.tambon,result:pick,amount,appt,note};
     const jr={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ts:new Date().toISOString(),...payload,moo:c.moo,exp:RESULTS[pick].exp,status:'sent'};
+    payload.id=jr.id;
     try{
       let entry, offline=false;
       try{ entry=await api.submit(payload); jr.ts=entry.ts||jr.ts; }
       catch(err){ if(err&&err.fatal) throw err; offline=true; jr.status='pending';
-        entry={ts:jr.ts,player:jr.player,key:jr.key,result:jr.result,amount:jr.amount,appt:jr.appt,note:jr.note,exp:jr.exp,pending:jr.id}; }
+        entry={ts:jr.ts,player:jr.player,key:jr.key,result:jr.result,amount:jr.amount,appt:jr.appt,note:jr.note,exp:jr.exp,pending:jr.id,id:jr.id}; }
       journal.add(jr);
       state.log.push(entry);
       if(state.tracked===c.key&&RESULTS[pick].visit) state.tracked=null;
@@ -973,7 +1005,7 @@ async function syncPending(){
   try{
     for(const j of journal.pending()){
       try{
-        await api.submit({player:j.player,key:j.key,sheet:j.sheet,contract:j.contract,project:j.project,tambon:j.tambon,result:j.result,amount:j.amount,appt:j.appt,note:j.note});
+        await api.submit({player:j.player,key:j.key,sheet:j.sheet,contract:j.contract,project:j.project,tambon:j.tambon,result:j.result,amount:j.amount,appt:j.appt,note:j.note,id:j.id});
         journal.mark(j.id); const e=state.log.find(e=>e.pending===j.id); if(e) delete e.pending; ok++;
       }catch(err){ if(err&&err.fatal){journal.mark(j.id)} else break; }
     }
@@ -1017,13 +1049,18 @@ function journalDialog(mk){
       ${j.status==='pending'?'<span class="chip" style="background:#d93b3b">รอส่ง</span>':''}
       <small>${new Date(j.ts).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})} น. · ต.${esc(j.tambon)}${j.moo?' ม.'+esc(j.moo):''}${+j.amount?' · '+baht(j.amount):''}${j.appt?' · นัด '+esc(j.appt):''}</small>
       ${j.note?`<small style="white-space:normal">${esc(j.note)}</small>`:''}</div>
-      <button class="go alt" data-open="${esc(j.key)}">ดู</button></div>`).join('')}</div>`).join('')||'<p class="sub">ยังไม่มีบันทึกในเดือนนี้ ลองเดินไปทำเควสที่บ้านที่มี ! ดูนะ</p>'}
+      <button class="go alt" data-open="${esc(j.key)}">ดู</button><button class="hdel" data-jdel="${esc(j.id)}">ลบ</button></div>`).join('')}</div>`).join('')||'<p class="sub">ยังไม่มีบันทึกในเดือนนี้ ลองเดินไปทำเควสที่บ้านที่มี ! ดูนะ</p>'}
     <div class="row">${pend&&!DEMO?'<button class="btn pri" id="jsync">ส่งที่ค้าง</button>':''}<button class="btn" id="jcsv">ดาวน์โหลด CSV</button><button class="btn" id="jcopy">คัดลอก</button></div>
     <div class="row"><button class="btn" data-close>ปิด</button></div>
     <p class="note">บันทึกในเครื่องจะหายถ้าล้างข้อมูลเบราว์เซอร์หรือเปลี่ยนเครื่อง ข้อมูลหลักอยู่ในชีต "บันทึกติดตาม" เสมอ (ยกเว้นรายการที่ขึ้นว่ารอส่ง) · โทรศัพท์ควรตั้งรหัสล็อกหน้าจอ</p>`);
   const b=$('#modalBody');
   b.querySelectorAll('[data-open]').forEach(g=>g.onclick=()=>{const h=houses.find(h=>h.c.key===g.dataset.open);if(h)questDialog(h.c);else toast('ไม่พบสัญญานี้ในชีตแล้ว')});
   $('#jm').onchange=()=>journalDialog($('#jm').value);
+  b.querySelectorAll('[data-jdel]').forEach(btn=>btn.onclick=()=>{
+    const j=journal.all().find(x=>x.id===btn.dataset.jdel); if(!j) return;
+    const e=state.log.find(x=>(x.id&&x.id===j.id)||x.pending===j.id)||{ts:j.ts,player:j.player,key:j.key,result:j.result,id:j.id};
+    confirmDeleteLog(btn,e,()=>journalDialog(mk),j);
+  });
   const js=$('#jsync'); if(js) js.onclick=async()=>{js.disabled=true;const n=await syncPending();if(!n)toast('ยังส่งไม่ได้ ลองใหม่เมื่อมีสัญญาณ');journalDialog(mk);updateHud()};
   $('#jcsv').onclick=()=>{
     try{const blob=new Blob([journalCSV(list)],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');
@@ -1038,11 +1075,133 @@ function journalDialog(mk){
   };
 }
 
+
+// ===================== จัดการข้อมูล: เพิ่ม / แก้ไข / ลบ =====================
+const PAY_OPTIONS=['รอชำระ','ค้างชำระ','ทวงถามครั้งที่ 1','ทวงถามครั้งที่ 2','ปรับโครงสร้าง ตามประกาศรอบที่ 1','ปรับโครงสร้าง ตามประกาศรอบที่ 2','ปรับโครงสร้าง ตามประกาศรอบที่ 3','ปรับโครงสร้าง ตามประกาศรอบที่ 4','ชำระครบตามสัญญา'];
+const PROJ_OPTIONS=['เปิดโครงการ','ปิดโครงการ','ระหว่างดำเนินคดี'];
+const mostCommon=a=>{const m={};a.filter(Boolean).forEach(x=>m[x]=(m[x]||0)+1);return Object.keys(m).sort((x,y)=>m[y]-m[x])[0]||''};
+function opts(list,cur){const l=cur&&!list.includes(cur)?[cur,...list]:list;return l.map(o=>`<option ${o===cur?'selected':''}>${esc(o)}</option>`).join('')}
+function sheetOptions(cur){const names=(state.sheetNames||[]).slice().sort((a,b)=>sheetToYear(a).localeCompare(sheetToYear(b)));
+  return names.map(n=>`<option value="${esc(n)}" ${n===cur?'selected':''}>${esc(n)} (ปีงบ ${esc(sheetToYear(n))})</option>`).join('')}
+function knownTambons(){return [...new Set(state.all.map(c=>c.tambon.replace(/ \(อ\..*\)$/,'')).filter(t=>t&&t!=='ไม่ระบุตำบล'))].sort((a,b)=>a.localeCompare(b,'th'))}
+async function afterDataChange(msg){
+  try{ await loadData(true); }catch(e){ toast('บันทึกแล้ว แต่ดึงข้อมูลใหม่ไม่ได้: '+(e.message||e)); return }
+  toast(msg);
+}
+function manageDialog(q){
+  q=q||'';
+  const n=state.all.length, closed=state.all.filter(isClosed).length;
+  const qq=q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list=qq.length?state.all.filter(c=>qq.every(w=>hayOf(c).includes(w)||c.proj.includes(w))).slice(0,40):[];
+  openModal(`<h2>จัดการข้อมูลกลุ่ม</h2>
+    <p class="sub">ข้อมูลในชีต ${n} กลุ่ม (ปิดโครงการ ${closed} กลุ่มซึ่งไม่แสดงบนแผนที่) · การเปลี่ยนแปลงจะบันทึกลง Google Sheet ทันที${DEMO?' · โหมดทดลองจะเก็บไว้ในเครื่องนี้เท่านั้น':''}</p>
+    <div class="row" style="margin-top:4px"><button class="btn pri" id="mAdd">＋ เพิ่มกลุ่มใหม่</button>${GAS?'<button class="btn" id="mReload">ดึงข้อมูลใหม่</button>':''}</div>
+    <h3>ค้นหาเพื่อแก้ไขหรือลบ (รวมกลุ่มที่ปิดโครงการ)</h3>
+    <input id="mQ" type="search" placeholder="ชื่อโครงการ ชื่อผู้เสนอ หรือเลขสัญญา" value="${esc(q)}" autocomplete="off">
+    <div class="list" style="margin-top:8px">${qq.length?(list.map(c=>`<div class="li"><div class="t">${esc(trunc(c.project,26))} ${chip(c.st)}${isClosed(c)?' <span class="chip" style="background:#6c7562">ปิดโครงการ</span>':''}
+      <small>${esc(c.sheet)} · ${esc(c.contract)} · ต.${esc(c.tambon)}</small></div>
+      <button class="go alt" data-medit="${esc(c.key)}">แก้ไข</button><button class="go" style="background:#d93b3b" data-mdel="${esc(c.key)}">ลบ</button></div>`).join('')||'<p class="sub">ไม่พบ</p>'):'<p class="sub">พิมพ์เพื่อค้นหา หรือแตะที่บ้านบนแผนที่ แล้วกด "แก้ไขข้อมูลกลุ่ม"</p>'}</div>
+    <p class="note">กลุ่มที่ลบจะถูกย้ายไปแท็บ "ถังขยะ" ในชีต ถ้าลบผิด คัดลอกแถวจากถังขยะกลับไปวางในแท็บปีเดิมได้</p>
+    <div class="row"><button class="btn" data-close>ปิด</button></div>`);
+  const b=$('#modalBody');
+  $('#mAdd').onclick=()=>contractForm(null);
+  const rl=$('#mReload'); if(rl) rl.onclick=async()=>{rl.disabled=true;await afterDataChange('อัปเดตข้อมูลจากชีตแล้ว');manageDialog(q)};
+  let t; $('#mQ').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{manageDialog($('#mQ').value);const i=$('#mQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},350)});
+  if(!q) $('#mQ').blur();
+  const byKey=k=>state.all.find(c=>c.key===k);
+  b.querySelectorAll('[data-medit]').forEach(x=>x.onclick=()=>contractForm(byKey(x.dataset.medit)));
+  b.querySelectorAll('[data-mdel]').forEach(x=>x.onclick=()=>deleteContractDialog(byKey(x.dataset.mdel)));
+}
+function contractForm(c){
+  const edit=!!c;
+  const prov=edit?c.prov:mostCommon(state.all.map(x=>x.prov)), amp=edit?c.amp:mostCommon(state.all.map(x=>x.amp));
+  const latest=(state.sheetNames||[]).slice().sort((a,b)=>sheetToYear(b).localeCompare(sheetToYear(a)))[0];
+  openModal(`<h2>${edit?'แก้ไขข้อมูลกลุ่ม':'เพิ่มกลุ่มใหม่'}</h2>
+    <p class="sub">${edit?'แก้แล้วกดบันทึก ข้อมูลในแท็บ '+esc(c.sheet)+' จะเปลี่ยนตาม':'ข้อมูลจะถูกเพิ่มเป็นแถวใหม่ในแท็บปีที่เลือก'}</p>
+    <form id="cf" class="frm" autocomplete="off">
+      <div><label class="f" for="cfSheet">ปีงบประมาณ (แท็บ)</label><select id="cfSheet">${sheetOptions(edit?c.sheet:latest)}</select></div>
+      <div><label class="f" for="cfNo">เลขที่สัญญา *</label><input id="cfNo" required maxlength="40" inputmode="numeric" value="${edit?esc(c.contract):''}"></div>
+      <div class="full"><label class="f" for="cfProject">ชื่อโครงการ / กลุ่ม *</label><input id="cfProject" required maxlength="150" value="${edit?esc(c.project):''}"></div>
+      <div class="full"><label class="f" for="cfProposer">ผู้เสนอ</label><input id="cfProposer" maxlength="100" placeholder="เช่น นาง สมศรี ใจดี" value="${edit?esc(c.proposer):''}"></div>
+      ${edit?`<div class="full"><label class="f" for="cfAddr">สถานที่ดำเนินการ (ที่อยู่)</label><textarea id="cfAddr" maxlength="250">${esc(c.addr)}</textarea></div>`:`
+      <div><label class="f" for="cfHouse">บ้านเลขที่</label><input id="cfHouse" maxlength="20" placeholder="เช่น 105"></div>
+      <div><label class="f" for="cfMoo">หมู่ที่</label><input id="cfMoo" maxlength="3" inputmode="numeric" placeholder="เช่น 5"></div>
+      <div><label class="f" for="cfVil">ชื่อหมู่บ้าน</label><input id="cfVil" maxlength="60" placeholder="เช่น บ้านหนองโดน"></div>
+      <div><label class="f" for="cfTb">ตำบล *</label><input id="cfTb" list="tbList" maxlength="40" placeholder="เลือกหรือพิมพ์"><datalist id="tbList">${knownTambons().map(t=>`<option value="${esc(t)}">`).join('')}</datalist></div>`}
+      <div><label class="f" for="cfAmp">อำเภอ</label><input id="cfAmp" maxlength="60" value="${esc(amp)}"></div>
+      <div><label class="f" for="cfProv">จังหวัด</label><input id="cfProv" maxlength="60" value="${esc(prov)}"></div>
+      <div><label class="f" for="cfLoan">จำนวนเงินกู้ (บาท)</label><input id="cfLoan" type="number" inputmode="decimal" min="0" step="0.01" value="${edit?c.loan:''}"></div>
+      <div><label class="f" for="cfPay">สถานะการชำระหนี้</label><select id="cfPay">${opts(PAY_OPTIONS,edit?c.pay:'รอชำระ')}</select></div>
+      <div class="full"><label class="f" for="cfProj">สถานะโครงการ</label><select id="cfProj">${opts(PROJ_OPTIONS,edit?c.proj:'เปิดโครงการ')}</select></div>
+      <div class="full err" id="cfErr"></div>
+      <div class="full row"><button type="button" class="btn" id="cfCancel">ยกเลิก</button><button type="submit" class="btn pri" id="cfSave">บันทึกลงชีต</button></div>
+    </form>`);
+  $('#cfCancel').onclick=()=>edit?questDialogOrClose(c):manageDialog();
+  $('#cf').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const g=id=>{const el=$('#'+id);return el?el.value.trim():''};
+    let addr;
+    if(edit) addr=g('cfAddr');
+    else{
+      if(!g('cfTb')){$('#cfErr').textContent='ใส่ตำบลด้วย เกมใช้ตำบลจัดบ้านบนแผนที่';return}
+      addr=[g('cfHouse'),g('cfVil')?'หมู่บ้าน '+g('cfVil'):'',g('cfMoo')?'ม.'+g('cfMoo'):'','ต.'+g('cfTb'),g('cfAmp')?'อ.'+g('cfAmp'):'',g('cfProv')?'จ.'+g('cfProv'):''].filter(Boolean).join(' ');
+    }
+    const p={player:state.player,sheet:g('cfSheet'),contract:g('cfNo'),project:g('cfProject'),proposer:g('cfProposer'),addr,amp:g('cfAmp'),prov:g('cfProv'),
+      loan:g('cfLoan')||'0',pay:g('cfPay'),proj:g('cfProj')};
+    if(!p.contract||!p.project){$('#cfErr').textContent='ต้องใส่เลขที่สัญญาและชื่อโครงการ';return}
+    if(edit){p.orig=c.contract;p.origSheet=c.sheet}
+    const btn=$('#cfSave');btn.disabled=true;btn.textContent='กำลังบันทึก…';$('#cfErr').textContent='';
+    try{
+      await api.saveContract(p);
+      closeModal();
+      await afterDataChange(edit?'แก้ไขข้อมูลในชีตแล้ว':'เพิ่มกลุ่มใหม่ลงแท็บ '+p.sheet+' แล้ว'+(p.proj==='ปิดโครงการ'?' (ปิดโครงการจึงไม่แสดงบนแผนที่)':''));
+      const nk=p.sheet+'|'+p.contract; if(!isClosed({proj:p.proj})&&houses.some(h=>h.c.key===nk)) state.tracked=nk;
+    }catch(err){btn.disabled=false;btn.textContent='บันทึกลงชีต';$('#cfErr').textContent=err.message||String(err)}
+  });
+}
+function questDialogOrClose(c){const h=houses.find(h=>h.c.key===c.key);if(h)questDialog(h.c);else manageDialog()}
+function deleteContractDialog(c){
+  const nLog=state.log.filter(e=>e.key===c.key).length;
+  openModal(`<h2>ลบกลุ่มนี้?</h2>
+    <div class="kv"><b>โครงการ</b><span>${esc(c.project)}</span><b>ผู้เสนอ</b><span>${esc(c.proposer||'-')}</span>
+      <b>แท็บ</b><span>${esc(c.sheet)}</span><b>เลขที่สัญญา</b><span>${esc(c.contract)}</span><b>เงินกู้</b><span>${baht(c.loan)}</span></div>
+    <p class="sub">แถวนี้จะถูกย้ายออกจากแท็บ ${esc(c.sheet)} ไปเก็บในแท็บ "ถังขยะ" ของชีต${nLog?` · ประวัติการลงพื้นที่ ${nLog} รายการยังอยู่ในชีต "บันทึกติดตาม"`:''}</p>
+    <label class="f" for="delCheck">พิมพ์เลขที่สัญญา <b>${esc(c.contract)}</b> เพื่อยืนยัน</label>
+    <input id="delCheck" autocomplete="off" inputmode="numeric">
+    <div class="err" id="delErr"></div>
+    <div class="row"><button class="btn" id="delCancel">ยกเลิก</button><button class="btn danger" id="delGo" disabled>ลบกลุ่มนี้</button></div>`);
+  $('#delCancel').onclick=()=>questDialogOrClose(c);
+  $('#delCheck').addEventListener('input',()=>{$('#delGo').disabled=$('#delCheck').value.trim()!==c.contract});
+  $('#delGo').onclick=async()=>{
+    const b=$('#delGo');b.disabled=true;b.textContent='กำลังลบ…';
+    try{ await api.deleteContract({player:state.player,sheet:c.sheet,contract:c.contract});
+      if(state.tracked===c.key) state.tracked=null;
+      closeModal(); await afterDataChange('ลบกลุ่มแล้ว (ย้ายไปแท็บ ถังขยะ)'); }
+    catch(err){b.disabled=false;b.textContent='ลบกลุ่มนี้';$('#delErr').textContent=err.message||String(err)}
+  };
+}
+// ลบบันทึกการลงพื้นที่: แตะ "ลบ" ครั้งแรกเปลี่ยนเป็น "ยืนยันลบ?" แตะอีกครั้งจึงลบ
+function confirmDeleteLog(btn,e,after,jEntry){
+  if(!e) return;
+  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='ยืนยันลบ?';setTimeout(()=>{if(btn.isConnected){btn.dataset.armed='';btn.textContent='ลบ'}},4000);return}
+  btn.disabled=true;btn.textContent='กำลังลบ…';
+  (async()=>{
+    const j=jEntry||journal.all().find(x=>x.id&&(x.id===e.id||x.id===e.pending));
+    try{
+      if(!(j&&j.status==='pending')) await api.deleteLog({player:state.player,id:e.id||'',ts:e.ts,key:e.key,result:e.result});
+      state.log=state.log.filter(x=>x!==e&&!(e.id&&x.id===e.id));
+      if(j) journal.save(journal.all().filter(x=>x.id!==j.id));
+      updateHud(); toast('ลบบันทึกแล้ว'); after&&after();
+    }catch(err){btn.disabled=false;btn.textContent='ลบ';toast('ลบไม่ได้: '+(err.message||err))}
+  })();
+}
+
 // ===================== เริ่มเกม =====================
 async function loadData(keepPos){
   const res=await api.load();
   state.all=resolveArea(res.rows.map(r=>parseRow(r.sheet,r.v)).filter(Boolean));
-  state.sheetYears=(res.sheets||[]).map(sheetToYear).filter(Boolean);
+  state.sheetNames=(res.sheets&&res.sheets.length?res.sheets:[...new Set(res.rows.map(r=>r.sheet))]);
+  state.sheetYears=state.sheetNames.map(sheetToYear).filter(Boolean);
   state.log=(res.log||[]).concat(journal.pending().map(j=>({ts:j.ts,player:j.player,key:j.key,result:j.result,amount:j.amount,appt:j.appt,note:j.note,exp:j.exp,pending:j.id})));
   applyScope(keepPos);
   setTimeout(syncPending,800);
