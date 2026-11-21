@@ -31,6 +31,20 @@ const RESULTS = {
   none:   { label: 'ไม่พบผู้กู้', exp: 10 },
 };
 
+// ===================== เลือกสเปรดชีต =====================
+// ค่าเริ่มต้นคือชีตที่ติดตั้งโค้ดนี้ ถ้าเกมส่ง ssId มา (ชีตของอำเภออื่น) จะเปิดชีตนั้นแทน
+// บัญชีที่รันสคริปต์ต้องมีสิทธิ์แก้ไขชีตนั้น
+let CUR_SS = null;
+function ss_() { return CUR_SS || SpreadsheetApp.getActive(); }
+function use_(p) {
+  const id = String((p && p.ssId) || '').trim();
+  CUR_SS = null;
+  if (!id) return;
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(id)) throw new Error('รหัสชีตไม่ถูกต้อง');
+  try { CUR_SS = SpreadsheetApp.openById(id); }
+  catch (err) { throw new Error('เปิดชีตนี้ไม่ได้ ตรวจว่าลิงก์ถูกต้อง และบัญชี Google นี้มีสิทธิ์แก้ไขชีตนั้น'); }
+}
+
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('index')
     .setTitle('พัฒนากรออกเควส')
@@ -41,7 +55,7 @@ function doGet() {
 function setup() { logSheet_(); }
 
 function logSheet_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   let sh = ss.getSheetByName(LOG_SHEET);
   if (!sh) {
     sh = ss.insertSheet(LOG_SHEET);
@@ -56,7 +70,7 @@ function logSheet_() {
 }
 
 function trashSheet_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   let sh = ss.getSheetByName(TRASH_SHEET);
   if (!sh) {
     sh = ss.insertSheet(TRASH_SHEET);
@@ -68,8 +82,9 @@ function trashSheet_() {
 }
 
 /** ส่งข้อมูลทุกสัญญา + ประวัติการติดตาม ให้เกม */
-function apiLoad() {
-  const ss = SpreadsheetApp.getActive();
+function apiLoad(p) {
+  try { use_(p); } catch (err) { return { ok: false, error: err.message }; }
+  const ss = ss_();
   const rows = [], sheets = [];
   ss.getSheets().forEach(sh => {
     const name = sh.getName();
@@ -80,11 +95,11 @@ function apiLoad() {
       if (String(v[i][3]).trim() || String(v[i][4]).trim()) rows.push({ sheet: name, v: v[i] });
     }
   });
-  return { ok: true, rows: rows, sheets: sheets, log: readLog_() };
+  return { ok: true, rows: rows, sheets: sheets, log: readLog_(), ssName: ss.getName(), ssId: ss.getId() };
 }
 
 function readLog_() {
-  const sh = SpreadsheetApp.getActive().getSheetByName(LOG_SHEET);
+  const sh = ss_().getSheetByName(LOG_SHEET);
   if (!sh || sh.getLastRow() < 2) return [];
   const first = Math.max(2, sh.getLastRow() - 3000 + 1);
   const v = sh.getRange(first, 1, sh.getLastRow() - first + 1, LOG_HEADERS.length).getValues();
@@ -100,6 +115,7 @@ function readLog_() {
 /** บันทึกผลการลงพื้นที่ 1 รายการ */
 function apiSubmit(p) {
   p = p || {};
+  try { use_(p); } catch (err) { return { ok: false, error: err.message }; }
   const r = RESULTS[p.result];
   if (!r) return { ok: false, error: 'ผลการลงพื้นที่ไม่ถูกต้อง' };
   const player = String(p.player || '').trim().slice(0, 30);
@@ -127,7 +143,7 @@ function apiSubmit(p) {
 // ===================== จัดการข้อมูลกลุ่ม (เพิ่ม / แก้ไข / ลบ) =====================
 function dataSheet_(name) {
   if (!DATA_SHEET_RE.test(String(name || ''))) throw new Error('ชื่อแท็บไม่ถูกต้อง: ' + name);
-  const sh = SpreadsheetApp.getActive().getSheetByName(String(name));
+  const sh = ss_().getSheetByName(String(name));
   if (!sh) throw new Error('ไม่พบแท็บ ' + name);
   return sh;
 }
@@ -170,6 +186,7 @@ function moveToTrash_(kind, fromSheet, values, who) {
 /** เพิ่มกลุ่มใหม่ (ไม่มี p.orig) หรือแก้ไขกลุ่มเดิม (มี p.orig = เลขที่สัญญาเดิม, p.origSheet = แท็บเดิม) */
 function apiSaveContract(p) {
   p = p || {};
+  try { use_(p); } catch (err) { return { ok: false, error: err.message }; }
   const who = String(p.player || '').trim().slice(0, 30) || 'ไม่ระบุ';
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -205,6 +222,7 @@ function apiSaveContract(p) {
 /** ลบกลุ่ม: ย้ายทั้งแถวไปแท็บ "ถังขยะ" แล้วลบออกจากแท็บปี */
 function apiDeleteContract(p) {
   p = p || {};
+  try { use_(p); } catch (err) { return { ok: false, error: err.message }; }
   const who = String(p.player || '').trim().slice(0, 30) || 'ไม่ระบุ';
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -226,8 +244,9 @@ function apiDeleteContract(p) {
 /** ลบบันทึกการลงพื้นที่ 1 รายการ (หาจากรหัสบันทึก หรือเวลา+สัญญา+ผู้บันทึก) ย้ายไปถังขยะ */
 function apiDeleteLog(p) {
   p = p || {};
+  try { use_(p); } catch (err) { return { ok: false, error: err.message }; }
   const who = String(p.player || '').trim().slice(0, 30) || 'ไม่ระบุ';
-  const sh = SpreadsheetApp.getActive().getSheetByName(LOG_SHEET);
+  const sh = ss_().getSheetByName(LOG_SHEET);
   if (!sh || sh.getLastRow() < 2) return { ok: false, error: 'ไม่มีบันทึกในชีต' };
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);

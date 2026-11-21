@@ -198,6 +198,8 @@ td .go{padding:3px 8px;font-size:12px}
     <div class="err" id="loginErr"></div>
     <div class="row"><button class="btn pri" id="btnStart" type="submit">เริ่มเควส</button></div>
     <div class="row"><button class="btn" id="btnLand" type="button">เล่นแนวนอนเต็มจอ</button></div>
+    <p class="sub" style="margin:12px 0 0">ชีตข้อมูล: <b id="ssNow">-</b></p>
+    <div class="row" style="margin-top:6px"><button class="btn small" id="btnSheet" type="button">เปลี่ยนชีต / อำเภอ</button><button class="btn small" id="btnReset" type="button">รีเซ็ตในเครื่อง</button></div>
     <p class="note" id="loginNote"></p>
   </form>
 </div>
@@ -238,45 +240,51 @@ const store = {
   set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
 };
 function gasCall(fn,...args){return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args))}
-function demoStoreRows(){let r=store.get('vq2-demo-rows');if(!Array.isArray(r)){r=demoRows();store.set('vq2-demo-rows',r)}return r}
-function demoRows(){ // ข้อมูลสมมติ โครงสร้างเหมือนชีตจริง ไม่มีชื่อคนจริง
-  const R=rng(7), tbs=[['บ้านถิ่น',30],['กุดดู่',24],['โคกใหญ่',22],['หนองเรือ',14],['บ้านค้อ',12],['นิคมพัฒนา',9],['โนนเมือง',8],['โนนสัง',8],['โคกม่วง',5],['ปางกู่',4]];
+// ชุดข้อมูลตัวอย่าง (โหมดทดลอง) · ใช้สาธิตการเปลี่ยนชีตเป็นอำเภออื่น
+const DEMO_SETS={
+  '':{name:'ตัวอย่าง อ.โนนสัง',amp:'โนนสัง',seed:7,tbs:[['บ้านถิ่น',30],['กุดดู่',24],['โคกใหญ่',22],['หนองเรือ',14],['บ้านค้อ',12],['นิคมพัฒนา',9],['โนนเมือง',8],['โนนสัง',8],['โคกม่วง',5],['ปางกู่',4]]},
+  'demo-naklang':{name:'ตัวอย่าง อ.นากลาง',amp:'นากลาง',seed:11,tbs:[['นากลาง',18],['ด่านช้าง',15],['กุดดินจี่',14],['ฝั่งแดง',12],['เก่ากลอย',10],['โนนเมือง',9],['อุทัยสวรรค์',8],['ดงสวรรค์',6],['กุดแห่',5]]},
+};
+const demoKey=k=>k+(state.ss.id?':'+state.ss.id:'');
+function demoStoreRows(){let r=store.get(demoKey('vq2-demo-rows'));if(!Array.isArray(r)){r=demoRows(DEMO_SETS[state.ss.id]||DEMO_SETS['']);store.set(demoKey('vq2-demo-rows'),r)}return r}
+function demoRows(cfg){ // ข้อมูลสมมติ โครงสร้างเหมือนชีตจริง ไม่มีชื่อคนจริง
+  const R=rng(cfg.seed), tbs=cfg.tbs, amp=cfg.amp;
   const pj=['ทอผ้ามัดหมี่','ทอผ้าพื้นเมือง','แปรรูปปลา','ปลูกเห็ดฟาง','ทำไม้กวาดดอกหญ้า','เลี้ยงโค','ขนมไทย','สานตะกร้า','เย็บผ้า','ปลาร้าข้ามปี'];
   const st=[['รอชำระ',52],['ทวงถามครั้งที่ 2',26],['ทวงถามครั้งที่ 1',7],['ค้างชำระ',4],['ปรับโครงสร้าง ตามประกาศรอบที่ 1',4],['ชำระครบตามสัญญา',7]];
   const pick=()=>{let r=R()*100;for(const [s,w] of st){if((r-=w)<0)return s}return 'รอชำระ'};
   const rows=[];let n=0;
   tbs.forEach(([tb,c])=>{for(let i=0;i<c;i++){n++;const y=60+Math.floor(R()*8);const m=1+Math.floor(R()*14);
-    rows.push({sheet:'ปี '+y,v:['หนองบัวลำภู','โนนสัง','25'+y,'DEMO-'+String(n).padStart(4,'0'),pj[Math.floor(R()*pj.length)]+(R()<.4?' บ้านตัวอย่าง':''),
-      'สมาชิกตัวอย่าง '+n,'ม.'+m+' ต.'+tb+' อ.โนนสัง (ข้อมูลตัวอย่าง)',(Math.round((60+R()*140))*1000).toLocaleString('en-US')+'.00',pick(),R()<.6?'เปิดโครงการ':'ปิดโครงการ']})}});
+    rows.push({sheet:'ปี '+y,v:['หนองบัวลำภู',amp,'25'+y,'DEMO-'+String(n).padStart(4,'0'),pj[Math.floor(R()*pj.length)]+(R()<.4?' บ้านตัวอย่าง':''),
+      'สมาชิกตัวอย่าง '+n,'ม.'+m+' ต.'+tb+' อ.'+amp+' (ข้อมูลตัวอย่าง)',(Math.round((60+R()*140))*1000).toLocaleString('en-US')+'.00',pick(),R()<.6?'เปิดโครงการ':'ปิดโครงการ']})}});
   return rows;
 }
 const api = {
   async load(){
-    if(GAS){ const r=await gasCall('apiLoad'); if(!r||!r.ok) throw new Error((r&&r.error)||'โหลดข้อมูลไม่ได้'); return r; }
-    return {ok:true, rows:demoStoreRows(), sheets:['ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get('vq2-demo-log')||[]};
+    if(GAS){ const r=await gasCall('apiLoad',{ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'โหลดข้อมูลไม่ได้'); return r; }
+    return {ok:true, ssName:(DEMO_SETS[state.ss.id]||DEMO_SETS['']).name, rows:demoStoreRows(), sheets:['ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get(demoKey('vq2-demo-log'))||[]};
   },
   async saveContract(p){
-    if(GAS){ const r=await gasCall('apiSaveContract',p); if(!r||!r.ok) throw new Error((r&&r.error)||'บันทึกไม่สำเร็จ'); return; }
+    if(GAS){ const r=await gasCall('apiSaveContract',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'บันทึกไม่สำเร็จ'); return; }
     const rows=demoStoreRows(); const v=[p.prov,p.amp,sheetToYear(p.sheet),p.contract,p.project,p.proposer,p.addr,(+p.loan||0).toLocaleString('en-US',{minimumFractionDigits:2}),p.pay,p.proj];
     const dupIdx=rows.findIndex(r=>r.sheet===p.sheet&&r.v[3]===p.contract);
     if(p.orig){ const i=rows.findIndex(r=>r.sheet===(p.origSheet||p.sheet)&&r.v[3]===p.orig); if(i<0) throw new Error('ไม่พบสัญญาเดิม');
       if(dupIdx>=0&&dupIdx!==i) throw new Error('เลขที่สัญญานี้มีอยู่แล้วในแท็บ '+p.sheet); rows[i]={sheet:p.sheet,v}; }
     else { if(dupIdx>=0) throw new Error('เลขที่สัญญานี้มีอยู่แล้วในแท็บ '+p.sheet); rows.push({sheet:p.sheet,v}); }
-    store.set('vq2-demo-rows',rows);
+    store.set(demoKey('vq2-demo-rows'),rows);
   },
   async deleteContract(p){
-    if(GAS){ const r=await gasCall('apiDeleteContract',p); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
+    if(GAS){ const r=await gasCall('apiDeleteContract',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
     const rows=demoStoreRows(); const i=rows.findIndex(r=>r.sheet===p.sheet&&r.v[3]===p.contract); if(i<0) throw new Error('ไม่พบสัญญานี้');
-    rows.splice(i,1); store.set('vq2-demo-rows',rows);
+    rows.splice(i,1); store.set(demoKey('vq2-demo-rows'),rows);
   },
   async deleteLog(p){
-    if(GAS){ const r=await gasCall('apiDeleteLog',p); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
-    const log=(store.get('vq2-demo-log')||[]).filter(e=>!(p.id?e.id===p.id:(e.ts===p.ts&&e.key===p.key))); store.set('vq2-demo-log',log);
+    if(GAS){ const r=await gasCall('apiDeleteLog',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'ลบไม่สำเร็จ'); return; }
+    const log=(store.get(demoKey('vq2-demo-log'))||[]).filter(e=>!(p.id?e.id===p.id:(e.ts===p.ts&&e.key===p.key))); store.set(demoKey('vq2-demo-log'),log);
   },
   async submit(p){
-    if(GAS){ const r=await gasCall('apiSubmit',p); if(!r||!r.ok){const e=new Error((r&&r.error)||'บันทึกไม่สำเร็จ');e.fatal=true;throw e} return r.entry; }
+    if(GAS){ const r=await gasCall('apiSubmit',{...p,ssId:state.ss.id}); if(!r||!r.ok){const e=new Error((r&&r.error)||'บันทึกไม่สำเร็จ');e.fatal=true;throw e} return r.entry; }
     const entry={ts:new Date().toISOString(),player:p.player,key:p.key,result:p.result,amount:p.amount,appt:p.appt,note:p.note,exp:RESULTS[p.result].exp,id:p.id||''};
-    const log=store.get('vq2-demo-log')||[]; log.push(entry); store.set('vq2-demo-log',log); return entry;
+    const log=store.get(demoKey('vq2-demo-log'))||[]; log.push(entry); store.set(demoKey('vq2-demo-log'),log); return entry;
   }
 };
 function parseRow(sheet,v){
@@ -315,7 +323,8 @@ function resolveArea(list){
 }
 
 // ===================== สถานะเกม =====================
-const state={player:'',all:[],contracts:[],log:[],tracked:null,running:false};
+const state={player:'',all:[],contracts:[],log:[],tracked:null,running:false,ss:{id:'',name:''}};
+try{const v=JSON.parse(localStorage.getItem('vq-ss'));if(v&&typeof v.id==='string')state.ss=v}catch(e){}
 // ไม่นำกลุ่มที่ "ปิดโครงการ" ขึ้นแผนที่เลย (ไม่มีปุ่มสลับ) · ระวัง: คำว่า "เปิด" มี "ปิด" อยู่ข้างใน
 const isClosed=c=>/ปิด/.test(c.proj)&&!/เปิด/.test(c.proj);
 state.onlyOpen=true; // ค่าคงที่ตามที่ผู้ใช้กำหนด
@@ -990,10 +999,11 @@ function questDialog(c){
 // ===================== สมุดบันทึกในเครื่อง =====================
 // เก็บสำเนาทุกการลงพื้นที่ไว้ในเครื่องนี้ (localStorage) ดูย้อนหลังได้แม้ไม่มีสัญญาณ
 // รายการที่ส่งไม่สำเร็จ (status: pending) จะถูกส่งเข้าชีตใหม่อัตโนมัติเมื่อมีสัญญาณ
-const JKEY='vq-journal';
+const JKEY_BASE='vq-journal'; // แยกสมุดตามชีต (อำเภอ) ที่เลือก
+const jkey=()=>JKEY_BASE+(state.ss.id?':'+state.ss.id:'');
 const journal={
-  all(){return store.get(JKEY)||[]},
-  save(a){store.set(JKEY,a);updateBadge()},
+  all(){return store.get(jkey())||[]},
+  save(a){store.set(jkey(),a);updateBadge()},
   add(j){const a=this.all();a.push(j);this.save(a)},
   pending(){return this.all().filter(j=>j.status==='pending'&&j.player===state.player)},
   mark(id){const a=this.all();const j=a.find(x=>x.id===id);if(j)j.status='sent';this.save(a)},
@@ -1096,6 +1106,8 @@ function manageDialog(q){
   openModal(`<h2>จัดการข้อมูลกลุ่ม</h2>
     <p class="sub">ข้อมูลในชีต ${n} กลุ่ม (ปิดโครงการ ${closed} กลุ่มซึ่งไม่แสดงบนแผนที่) · การเปลี่ยนแปลงจะบันทึกลง Google Sheet ทันที${DEMO?' · โหมดทดลองจะเก็บไว้ในเครื่องนี้เท่านั้น':''}</p>
     <div class="row" style="margin-top:4px"><button class="btn pri" id="mAdd">＋ เพิ่มกลุ่มใหม่</button>${GAS?'<button class="btn" id="mReload">ดึงข้อมูลใหม่</button>':''}</div>
+    <div class="row"><button class="btn" id="mSheet">เปลี่ยนชีต / อำเภอ</button><button class="btn" id="mReset">รีเซ็ตในเครื่อง</button></div>
+    <p class="sub" style="margin-top:6px">ชีตที่เปิดอยู่: <b>${esc(state.ss.name||'ชีตหลัก')}</b></p>
     <h3>ค้นหาเพื่อแก้ไขหรือลบ (รวมกลุ่มที่ปิดโครงการ)</h3>
     <input id="mQ" type="search" placeholder="ชื่อโครงการ ชื่อผู้เสนอ หรือเลขสัญญา" value="${esc(q)}" autocomplete="off">
     <div class="list" style="margin-top:8px">${qq.length?(list.map(c=>`<div class="li"><div class="t">${esc(trunc(c.project,26))} ${chip(c.st)}${isClosed(c)?' <span class="chip" style="background:#6c7562">ปิดโครงการ</span>':''}
@@ -1105,6 +1117,8 @@ function manageDialog(q){
     <div class="row"><button class="btn" data-close>ปิด</button></div>`);
   const b=$('#modalBody');
   $('#mAdd').onclick=()=>contractForm(null);
+  $('#mSheet').onclick=()=>sheetDialog();
+  $('#mReset').onclick=()=>resetDialog();
   const rl=$('#mReload'); if(rl) rl.onclick=async()=>{rl.disabled=true;await afterDataChange('อัปเดตข้อมูลจากชีตแล้ว');manageDialog(q)};
   let t; $('#mQ').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{manageDialog($('#mQ').value);const i=$('#mQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},350)});
   if(!q) $('#mQ').blur();
@@ -1196,10 +1210,73 @@ function confirmDeleteLog(btn,e,after,jEntry){
   })();
 }
 
+
+// ===================== เปลี่ยนชีต (อำเภออื่น) / รีเซ็ตในเครื่อง =====================
+function sheetIdFrom(text){const t=String(text||'').trim();const m=t.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/);if(m)return m[1];return /^[A-Za-z0-9_-]{20,}$/.test(t)?t:''}
+function recentSheets(){return store.get('vq-ss-recent')||[]}
+function rememberSheet(ss){const l=recentSheets().filter(x=>x.id!==ss.id);l.unshift({id:ss.id,name:ss.name||''});store.set('vq-ss-recent',l.slice(0,8))}
+function updateSheetLabel(){const el=$('#ssNow');if(el)el.textContent=state.ss.name||(state.ss.id?'ชีตที่เลือกไว้':'ชีตหลัก (ที่ติดตั้งเกม)')}
+async function switchSheet(id,name){
+  const prev={...state.ss};
+  state.ss={id:id||'',name:name||''};
+  state.tracked=null;state.filter=null;state.mapFilter=null;
+  if(!state.running){store.set('vq-ss',state.ss);updateSheetLabel();closeModal();toast('เลือกชีตแล้ว กดเริ่มเควสเพื่อโหลดข้อมูล');return}
+  try{
+    await loadData(false);
+    store.set('vq-ss',state.ss);updateSheetLabel();updateFilterChip();updateBadge();
+    closeModal();toast('เปิดชีต "'+(state.ss.name||'ชีตหลัก')+'" แล้ว'+(AREA?' · '+AREA:''));
+  }catch(err){
+    state.ss=prev;
+    const e=$('#shErr'); if(e) e.textContent=err.message||String(err); else toast(err.message||String(err));
+    try{await loadData(false)}catch(_){}
+  }
+}
+function sheetDialog(){
+  const rec=recentSheets().filter(x=>x.id!==state.ss.id);
+  const demoList=DEMO?Object.entries(DEMO_SETS).filter(([id])=>id!==state.ss.id):[];
+  openModal(`<h2>เปลี่ยนชีต / อำเภอ</h2>
+    <p class="sub">ตอนนี้เปิด: <b>${esc(state.ss.name||'ชีตหลัก (ที่ติดตั้งเกม)')}</b></p>
+    ${DEMO?`<h3>ชุดข้อมูลตัวอย่าง</h3><div class="list">${demoList.map(([id,c])=>`<div class="li"><div class="t">${esc(c.name)}<small>ข้อมูลสมมติ</small></div><button class="go" data-ss="${esc(id)}" data-ssn="${esc(c.name)}">เปิด</button></div>`).join('')}</div>`:`
+    <label class="f" for="shUrl">วางลิงก์ Google Sheet ของอำเภออื่น</label>
+    <input id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off">
+    <div class="row"><button class="btn pri" id="shOpen">เปิดชีตนี้</button>${state.ss.id?'<button class="btn" id="shMain">กลับชีตหลัก</button>':''}</div>
+    ${rec.length?`<h3>ชีตที่เคยเปิด</h3><div class="list">${rec.map(x=>`<div class="li"><div class="t">${esc(x.name||'ชีตหลัก')}<small>${x.id?esc(x.id.slice(0,10))+'…':'ชีตที่ติดตั้งเกม'}</small></div><button class="go" data-ss="${esc(x.id)}" data-ssn="${esc(x.name||'')}">เปิด</button></div>`).join('')}</div>`:''}`}
+    <div class="err" id="shErr"></div>
+    <p class="note">ชีตใหม่ต้องมีแท็บชื่อขึ้นต้นด้วย "ปี" และคอลัมน์ A–J แบบเดียวกัน บัญชี Google นี้ต้องมีสิทธิ์แก้ไขชีตนั้น ผลลงพื้นที่และถังขยะจะแยกเก็บในชีตของแต่ละอำเภอ สมุดในเครื่องก็แยกตามชีต</p>
+    <div class="row"><button class="btn" data-close>ปิด</button></div>`);
+  const b=$('#modalBody');
+  b.querySelectorAll('[data-ss]').forEach(x=>x.onclick=()=>{x.disabled=true;x.textContent='กำลังโหลด…';switchSheet(x.dataset.ss,x.dataset.ssn)});
+  const o=$('#shOpen'); if(o) o.onclick=()=>{const id=sheetIdFrom($('#shUrl').value);if(!id){$('#shErr').textContent='ลิงก์ไม่ถูกต้อง ให้คัดลอกลิงก์จากแถบที่อยู่ตอนเปิด Google Sheet';return}
+    o.disabled=true;o.textContent='กำลังโหลด…';switchSheet(id,'').finally(()=>{if(o.isConnected){o.disabled=false;o.textContent='เปิดชีตนี้'}})};
+  const m=$('#shMain'); if(m) m.onclick=()=>{m.disabled=true;switchSheet('','')};
+}
+function resetDialog(){
+  let pend=0; try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(JKEY_BASE))pend+=(store.get(k)||[]).filter(j=>j.status==='pending').length}}catch(e){}
+  openModal(`<h2>รีเซ็ตข้อมูลในเครื่อง</h2>
+    <p class="sub">ล้างเฉพาะข้อมูลที่เก็บในโทรศัพท์เครื่องนี้ แล้วกลับไปหน้าเข้าเกม</p>
+    <div class="kv"><b>จะล้าง</b><span>ชื่อพัฒนากร · ชีตที่เลือกและรายการชีตที่เคยเปิด · สมุดบันทึกในเครื่องทุกชีต${DEMO?' · ข้อมูลตัวอย่างที่แก้ไว้':''}</span>
+      <b>ไม่ล้าง</b><span>ข้อมูลใน Google Sheet ทั้งหมด (แท็บปี บันทึกติดตาม ถังขยะ)</span></div>
+    ${pend?`<p class="err">มีบันทึก ${pend} รายการที่ยังไม่ได้ส่งเข้าชีต ถ้ารีเซ็ตตอนนี้จะหายไป ควรกด "ส่งที่ค้าง" ในสมุดก่อน</p>`:''}
+    <div class="row"><button class="btn" data-close>ยกเลิก</button><button class="btn danger" id="rsGo">${pend?'ยืนยัน (ทิ้ง '+pend+' รายการ)':'รีเซ็ต'}</button></div>`);
+  $('#rsGo').onclick=()=>{
+    try{const ks=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^(vq-|vq2-)/.test(k))ks.push(k)}ks.forEach(k=>localStorage.removeItem(k))}catch(e){}
+    state.ss={id:'',name:''};state.running=false;state.tracked=null;state.filter=null;state.mapFilter=null;walk=null;
+    closeModal();$('#hud').hidden=true;$('#login').hidden=false;$('#inName').value='';
+    const bs=$('#btnStart');bs.disabled=false;bs.textContent='เริ่มเควส';updateSheetLabel();
+    try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
+    toast('รีเซ็ตแล้ว');
+  };
+}
+$('#btnSheet').addEventListener('click',sheetDialog);
+$('#btnReset').addEventListener('click',resetDialog);
+updateSheetLabel();
+
 // ===================== เริ่มเกม =====================
 async function loadData(keepPos){
   const res=await api.load();
   state.all=resolveArea(res.rows.map(r=>parseRow(r.sheet,r.v)).filter(Boolean));
+  if(res.ssName){state.ss.name=res.ssName;store.set('vq-ss',state.ss);rememberSheet(state.ss)}
+  updateSheetLabel();
   state.sheetNames=(res.sheets&&res.sheets.length?res.sheets:[...new Set(res.rows.map(r=>r.sheet))]);
   state.sheetYears=state.sheetNames.map(sheetToYear).filter(Boolean);
   state.log=(res.log||[]).concat(journal.pending().map(j=>({ts:j.ts,player:j.player,key:j.key,result:j.result,amount:j.amount,appt:j.appt,note:j.note,exp:j.exp,pending:j.id})));
