@@ -251,7 +251,7 @@ const DEMO_SETS={
 };
 const demoKey=k=>k+(state.ss.id?':'+state.ss.id:'');
 // ไฟล์ที่นำเข้า (Excel/CSV) เก็บไว้ในเครื่องนี้เท่านั้น ใช้งานแบบออฟไลน์ ไม่ส่งข้อมูลไปไหน
-const isFileId=id=>String(id||'').startsWith('file-');
+const isFileId=id=>/^(file|gs)-/.test(String(id||''));
 const isLocal=()=>DEMO||isFileId(state.ss.id);
 function fileList(){return store.get('vq-files')||[]}
 function fileMeta(id){return fileList().find(f=>f.id===id)}
@@ -1247,6 +1247,10 @@ function sheetDialog(){
   const demoList=DEMO?Object.entries(DEMO_SETS).filter(([id])=>id!==state.ss.id):[];
   openModal(`<h2>เปลี่ยนชีต / อำเภอ</h2>
     <p class="sub">ตอนนี้เปิด: <b>${esc(state.ss.name||'ชีตหลัก (ที่ติดตั้งเกม)')}</b>${isFileId(state.ss.id)?' (ไฟล์ในเครื่อง)':''}</p>
+    ${HAS_CLAUDE?`<h3>เปิดจากลิงก์ Google Sheet</h3>
+    <input id="gsUrl" placeholder="วางลิงก์ https://docs.google.com/spreadsheets/d/..." autocomplete="off">
+    <div class="row" style="margin-top:6px"><button class="btn pri" id="gsOpen">อ่านข้อมูลจากชีตนี้</button></div>
+    <p class="note" style="margin-top:6px">อ่านผ่าน Google Sheets ที่เชื่อมกับบัญชี Claude ของคุณ ครั้งแรกจะมีหน้าขออนุญาต ให้กดอนุญาต · อ่านทุกแท็บที่ชื่อขึ้นต้นด้วย "ปี" แล้วเก็บสำเนาไว้ในเครื่องนี้</p>`:''}
     <h3>เพิ่มไฟล์ใหม่</h3>
     <div class="btn pri filewrap"><span id="fileLbl">📂 เลือกไฟล์ Excel หรือ CSV</span><input id="shFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values" aria-label="เลือกไฟล์ Excel หรือ CSV"></div>
     <p class="note" style="margin-top:6px">ใน Google Sheet กด ⋮ → แชร์และส่งออก → บันทึกเป็น Excel (.xlsx) แล้วเลือกไฟล์นั้นที่นี่ · ถ้ากดแล้วหน้าเลือกไฟล์ไม่ขึ้น (แอปบางตัวไม่รองรับ) ให้เปิดหน้านี้ใน Chrome หรือใช้วิธี "วางข้อมูล" ด้านล่าง</p>
@@ -1256,7 +1260,8 @@ function sheetDialog(){
     <div class="filters" style="margin-top:6px"><input id="shPasteName" maxlength="40" placeholder="ตั้งชื่อ เช่น ลูกหนี้ นากลาง" value="${isFileId(state.ss.id)?esc(state.ss.name):''}"></div>
     ${isFileId(state.ss.id)?`<label class="chk"><input type="checkbox" id="shAppend" checked> เพิ่มต่อในไฟล์ที่เปิดอยู่ (${esc(state.ss.name)})</label>`:''}
     <div class="row" style="margin-top:4px"><button class="btn pri" id="shPasteGo">ใช้ข้อมูลที่วาง</button></div>
-    ${files.length?`<h3>ไฟล์ในเครื่อง</h3><div class="list">${files.map(f=>`<div class="li"><div class="t">${esc(f.name)}${f.id===state.ss.id?' <span class="chip" style="background:#3d9a5b">เปิดอยู่</span>':''}<small>${f.count} กลุ่ม · ${esc((f.sheets||[]).length)} แท็บปี · เพิ่มเมื่อ ${new Date(f.ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}</small></div>
+    ${files.length?`<h3>ไฟล์ในเครื่อง</h3><div class="list">${files.map(f=>`<div class="li"><div class="t">${esc(f.name)}${f.id===state.ss.id?' <span class="chip" style="background:#3d9a5b">เปิดอยู่</span>':''}<small>${f.src==='gsheet'?'Google Sheet · ':''}${f.count} กลุ่ม · ${esc((f.sheets||[]).length)} แท็บปี · ${f.src==='gsheet'?'ดึงล่าสุด':'เพิ่มเมื่อ'} ${new Date(f.ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}</small></div>
+      ${f.src==='gsheet'&&HAS_CLAUDE?`<button class="go alt" data-gsref="${esc(f.ssId)}">ดึงใหม่</button>`:''}
       ${f.id===state.ss.id?'':`<button class="go" data-ss="${esc(f.id)}" data-ssn="${esc(f.name)}">เปิด</button>`}<button class="hdel" data-fdel="${esc(f.id)}">ลบ</button></div>`).join('')}</div>`:''}
     ${DEMO?`<h3>ชุดข้อมูลตัวอย่าง</h3><div class="list">${demoList.map(([id,c])=>`<div class="li"><div class="t">${esc(c.name)}<small>ข้อมูลสมมติ</small></div><button class="go" data-ss="${esc(id)}" data-ssn="${esc(c.name)}">เปิด</button></div>`).join('')}</div>`:`
     <label class="f" for="shUrl">วางลิงก์ Google Sheet ของอำเภออื่น</label>
@@ -1277,6 +1282,13 @@ function sheetDialog(){
     try{ const r=await importFile(f); toast('อ่านไฟล์แล้ว '+r.count+' กลุ่ม'); await switchSheet(r.id,r.name); }
     catch(err){ $('#shErr').textContent=err.message||String(err); lab.textContent='📂 เลือกไฟล์ Excel หรือ CSV'; e.target.value=''; }
   };
+  const gsRun=async(id,btn)=>{
+    $('#shErr').textContent=''; btn.disabled=true; const old=btn.textContent;
+    try{ const r=await importGoogleSheet(id,tab=>{btn.textContent='กำลังอ่าน '+tab+'…'}); toast('อ่าน "'+r.name+'" แล้ว '+r.count+' กลุ่ม'); await switchSheet(r.id,r.name); }
+    catch(err){ $('#shErr').textContent=err.message||String(err); if(btn.isConnected){btn.disabled=false;btn.textContent=old} }
+  };
+  const gsb=$('#gsOpen'); if(gsb) gsb.onclick=()=>{const id=sheetIdFrom($('#gsUrl').value);if(!id){$('#shErr').textContent='ลิงก์ไม่ถูกต้อง ให้คัดลอกลิงก์จาก Google Sheet (กดแชร์ → คัดลอกลิงก์)';return}gsRun(id,gsb)};
+  b.querySelectorAll('[data-gsref]').forEach(x=>x.onclick=()=>gsRun(x.dataset.gsref,x));
   $('#shPasteGo').onclick=async()=>{
     const t=$('#shPaste').value; const go=$('#shPasteGo'); $('#shErr').textContent='';
     if(!t.trim()){$('#shErr').textContent='ยังไม่ได้วางข้อมูล';return}
@@ -1312,6 +1324,49 @@ $('#btnSheet').addEventListener('click',sheetDialog);
 $('#btnReset').addEventListener('click',resetDialog);
 updateSheetLabel();
 
+
+
+// ===================== อ่าน Google Sheet ผ่าน connector ของผู้ใช้ (หน้า artifact บน claude.ai) =====================
+const HAS_CLAUDE=!!(window.claude&&typeof window.claude.use==='function');
+const GS='Google Sheets';
+let mcpP=null;
+const getMcp=()=>mcpP||(mcpP=HAS_CLAUDE?window.claude.use('mcp').catch(()=>null):Promise.resolve(null));
+function mcpMsg(e){
+  const c=e&&e.code;
+  if(c==='needs_reauth') return 'การเชื่อมต่อ Google Sheets หมดอายุ ให้เชื่อมต่อใหม่ที่ claude.ai → ตั้งค่า → Connectors แล้วลองอีกครั้ง';
+  if(c==='server_not_connected'||c==='server_not_found') return 'บัญชี Claude นี้ยังไม่ได้เชื่อม Google Sheets ให้เพิ่มที่ claude.ai → ตั้งค่า → Connectors';
+  if(c==='selection_required') return 'มี Google Sheets มากกว่าหนึ่งการเชื่อมต่อ ให้เลือกบัญชีในหน้าต่างที่ขึ้นมา แล้วลองอีกครั้ง';
+  if(c==='not_in_manifest'||c==='approval_required'||c==='consent_required') return 'ยังไม่ได้อนุญาตให้หน้านี้ใช้ Google Sheets กดปุ่มอีกครั้งแล้วเลือก "อนุญาต"';
+  if(c==='blocked_by_policy') return 'องค์กรของคุณไม่อนุญาตให้ใช้ Google Sheets จากหน้านี้';
+  if(c==='server_unavailable'||c==='rate_limited') return 'Google Sheets ไม่ตอบชั่วคราว รอสักครู่แล้วลองใหม่';
+  if(c==='tool_error') return 'Google Sheets แจ้งว่าอ่านไม่ได้: ตรวจว่าลิงก์ถูกต้อง และบัญชี Google ที่เชื่อมไว้มีสิทธิ์เปิดชีตนี้';
+  if(c==='not_granted'||c==='capability_disabled'||c==='capability_removed') return 'หน้านี้ใช้ Google Sheets ในมุมมองนี้ไม่ได้ ลองเปิดจากหน้า artifact บน claude.ai';
+  return 'อ่าน Google Sheet ไม่สำเร็จ'+(e&&e.message?' ('+e.message+')':'');
+}
+const unwrap=p=>{if(typeof p==='string'){try{p=JSON.parse(p)}catch(e){}}return p&&p.content&&!Array.isArray(p.content)&&typeof p.content==='object'?p.content:p};
+async function importGoogleSheet(ssId,onProgress){
+  const mcp=await getMcp();
+  if(!mcp) throw new Error('ต้องเปิดหน้านี้ในแอปหรือเว็บ claude.ai จึงจะอ่าน Google Sheet ได้');
+  const call=async(tool,input)=>{try{return unwrap((await mcp.callTool(GS,tool,input,{cache:false})).payload)}catch(e){throw new Error(mcpMsg(e))}};
+  onProgress&&onProgress('รายชื่อแท็บ');
+  const meta=await call('get_spreadsheet',{spreadsheetId:ssId,fields:['properties.title','sheets.properties.title']});
+  const title=(meta&&meta.properties&&meta.properties.title)||'Google Sheet';
+  const names=((meta&&meta.sheets)||[]).map(x=>x&&x.properties&&x.properties.title).filter(Boolean);
+  if(!names.length) throw new Error('ไม่พบแท็บในชีตนี้');
+  const yearTabs=names.filter(n=>/^ปี\s*\d+/.test(String(n).trim()));
+  const tabs=yearTabs.length?yearTabs:names.filter(n=>!/บันทึกติดตาม|ถังขยะ/.test(n));
+  const rows=[],sheets=new Set();
+  for(const tab of tabs){
+    onProgress&&onProgress(tab);
+    const v=await call('get_values',{spreadsheetId:ssId,range:"'"+String(tab).replace(/'/g,"''")+"'!A1:J3000"});
+    const vals=(v&&(v.values||(v.valueRanges&&v.valueRanges[0]&&v.valueRanges[0].values)))||[];
+    const yt=/^ปี\s*\d+/.test(String(tab).trim())?String(tab).trim():'';
+    if(yt) sheets.add(yt);
+    tableToRows(vals,null,yt,rows,sheets,false);
+  }
+  if(!rows.length&&!sheets.size) throw new Error('ไม่พบข้อมูล ชีตต้องมีแท็บชื่อขึ้นต้นด้วย "ปี" และหัวตาราง "เลขที่สัญญา" คอลัมน์ A–J');
+  return saveDataset(title,rows,sheets,'','gs-'+ssId,{src:'gsheet',ssId});
+}
 
 // ===================== เพิ่มไฟล์ใหม่ (Excel / CSV) =====================
 let xlsxLoading=null;
@@ -1353,8 +1408,8 @@ function tableToRows(txt,raw,yearTab,rows,sheets,allowNoHeader){
     sheets.add(tab); rows.push({sheet:tab,v});
   }
 }
-function saveDataset(name,rows,sheets,appendId){
-  const id=appendId||'file-'+Date.now().toString(36);
+function saveDataset(name,rows,sheets,appendId,fixedId,extra){
+  const id=appendId||fixedId||'file-'+Date.now().toString(36);
   let added=null;
   if(appendId){
     const old=store.get('vq2-demo-rows:'+id)||[]; const seen=new Set(old.map(r=>r.sheet+'|'+r.v[3]));
@@ -1364,7 +1419,7 @@ function saveDataset(name,rows,sheets,appendId){
   try{ localStorage.setItem('vq2-demo-rows:'+id,JSON.stringify(rows)); }catch(e){ throw new Error('พื้นที่เก็บในเครื่องเต็ม ลองลบไฟล์เก่าที่ไม่ใช้ก่อน') }
   const prev=fileMeta(id);
   const meta={id,name:name||prev?.name||('ข้อมูลที่วาง '+new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short'})),count:rows.length,
-    sheets:[...sheets].sort((a,b)=>sheetToYear(a).localeCompare(sheetToYear(b))),ts:prev?.ts||Date.now()};
+    sheets:[...sheets].sort((a,b)=>sheetToYear(a).localeCompare(sheetToYear(b))),ts:fixedId?Date.now():(prev?.ts||Date.now()),...(extra||{})};
   store.set('vq-files',[meta,...fileList().filter(f=>f.id!==id)]);
   return {...meta,added};
 }
