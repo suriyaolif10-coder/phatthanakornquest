@@ -873,6 +873,7 @@ function tambonDialog(cl){
   const list=cl.items.slice().sort(byPriority);
   openModal(`<h2>ตำบล${esc(cl.name)}</h2><p class="sub">${s.n} กลุ่ม · เงินกู้รวม ${baht(s.loan)} · เยี่ยมแล้วเดือนนี้ ${s.visited}/${s.need}</p>
     ${statusBar(s)}
+    <div class="row" style="margin:6px 0"><button class="btn" data-report="tb::${esc(cl.name)}">📄 รายงานตำบลนี้</button></div>
     <h3>กลุ่มในตำบล (ด่วนก่อน)</h3><div class="list">${list.map(rowLi).join('')}</div>
     <div class="row"><button class="btn" data-close>ปิด</button></div>`);
   bindNav($('#modalBody'));
@@ -978,7 +979,7 @@ function questDialog(c){
     <div class="err" id="qerr"></div>
     <div class="row"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="qsend" disabled>บันทึกผล</button></div>
     <p class="note">เกมไม่แก้สถานะในชีตปีงบเดิม ผลจะบันทึกในชีต "บันทึกติดตาม" · คุยอย่างสุภาพ เก็บเรื่องหนี้เป็นความลับ ติดต่อได้ 08:00–20:00 น. (วันหยุด 08:00–18:00 น.)</p>`}
-    <div class="row" style="border-top:1px dashed #cfc7ac;padding-top:10px"><button class="btn small" id="qEdit">แก้ไขข้อมูลกลุ่ม</button><button class="btn small" id="qDel" style="color:#b3261e">ลบกลุ่มนี้</button></div>`);
+    <div class="row" style="border-top:1px dashed #cfc7ac;padding-top:10px"><button class="btn small" data-report="grp::${esc(c.key)}">📄 รายงานกลุ่มนี้</button><button class="btn small" id="qEdit">แก้ไขข้อมูลกลุ่ม</button><button class="btn small" id="qDel" style="color:#b3261e">ลบกลุ่มนี้</button></div>`);
   const body=$('#modalBody'); let pick=null;
   $('#qEdit').onclick=()=>contractForm(c);
   $('#qDel').onclick=()=>deleteContractDialog(c);
@@ -1462,20 +1463,32 @@ function removeFile(id){
 }
 
 
-// ===================== รายงานผู้บังคับบัญชา (รายเดือน) =====================
-document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#toReport'))reportDialog()});
+// ===================== รายงานผู้บังคับบัญชา: รายอำเภอ / รายตำบล / รายกลุ่ม =====================
+document.addEventListener('click',e=>{
+  const t=e.target.closest&&e.target.closest('#toReport,[data-report]'); if(!t) return;
+  if(t.id==='toReport') return reportDialog();
+  const [lv,val]=String(t.dataset.report).split('::');
+  reportDialog(null,null,lv==='tb'?{level:'tb',tb:val}:{level:'grp',key:val});
+});
 const thDate=d=>d.toLocaleDateString('th-TH',{day:'numeric',month:'long',year:'numeric'});
+const thShort=ts=>new Date(ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'});
 const pct=(a,b)=>b?Math.round(a/b*100)+'%':'-';
-function reportData(mk){
-  const list=state.contracts, keys=new Set(list.map(c=>c.key)), byKey=Object.fromEntries(list.map(c=>[c.key,c]));
+const resLabel=r=>RESULTS[r]?RESULTS[r].label:r;
+// ---------- รายอำเภอ / รายตำบล (รายเดือน) ----------
+function reportData(mk,sc){
+  sc=sc||{level:'amp'};
+  const list=sc.level==='tb'?state.contracts.filter(c=>c.tambon===sc.tb):state.contracts;
+  const keys=new Set(list.map(c=>c.key)), byKey=Object.fromEntries(list.map(c=>[c.key,c]));
+  const unit=c=>sc.level==='tb'?('หมู่ที่ '+(c.moo||'-')+(c.vil?' '+c.vil:'')):('ต.'+c.tambon);
   const logs=state.log.filter(e=>monthKey(e.ts)===mk&&keys.has(e.key));
   const visited=new Set(logs.filter(e=>RESULTS[e.result]&&RESULTS[e.result].visit).map(e=>e.key));
   const R={};Object.keys(RESULTS).forEach(k=>R[k]=logs.filter(e=>e.result===k));
   const need=list.filter(needsVisit);
   const by={};STATUS.forEach(x=>by[x.key]=0);list.forEach(c=>by[c.st.key]++);
   const paidAmt=R.paid.reduce((a,e)=>a+(+e.amount||0),0);
-  const tbs={};list.forEach(c=>{const t=tbs[c.tambon]=tbs[c.tambon]||{name:c.tambon,n:0,d2:0,d1:0,need:0,vis:0,amt:0};t.n++;if(c.st.key==='d2')t.d2++;if(c.st.key==='d1'||c.st.key==='late')t.d1++;if(needsVisit(c)){t.need++;if(visited.has(c.key))t.vis++}});
-  R.paid.forEach(e=>{const c=byKey[e.key];if(c&&tbs[c.tambon])tbs[c.tambon].amt+=(+e.amount||0)});
+  const us={};list.forEach(c=>{const k=unit(c),t=us[k]=us[k]||{name:k,moo:+c.moo||99,n:0,d2:0,d1:0,need:0,vis:0,amt:0};t.n++;if(c.st.key==='d2')t.d2++;if(c.st.key==='d1'||c.st.key==='late')t.d1++;if(needsVisit(c)){t.need++;if(visited.has(c.key))t.vis++}});
+  R.paid.forEach(e=>{const c=byKey[e.key];if(c&&us[unit(c)])us[unit(c)].amt+=(+e.amount||0)});
+  const units=Object.values(us).sort((a,b)=>sc.level==='tb'?a.moo-b.moo:b.n-a.n);
   const years=allYears().map(y=>{const l=list.filter(c=>c.year===y);return {y,n:l.length,paid:l.filter(c=>c.st.key==='paid').length,d2:l.filter(c=>c.st.key==='d2').length,d1:l.filter(c=>c.st.key==='d1'||c.st.key==='late').length,rs:l.filter(c=>c.st.key==='rs').length,loan:l.reduce((a,c)=>a+c.loan,0)}}).filter(r=>r.n);
   const urgent=list.filter(c=>c.st.key==='d2'&&!visited.has(c.key)).sort((a,b)=>b.loan-a.loan);
   const appts=R.appt.map(e=>({c:byKey[e.key],appt:e.appt,note:e.note})).filter(x=>x.c).sort((a,b)=>String(a.appt).localeCompare(String(b.appt)));
@@ -1484,30 +1497,55 @@ function reportData(mk){
   if(R.none.length) auto.push('ลงพื้นที่แล้วไม่พบผู้กู้ '+R.none.length+' ครั้ง จะนัดหมายล่วงหน้าและลงพื้นที่ซ้ำ');
   if(rs.length) auto.push('มีกลุ่มที่ประสบปัญหาการชำระหนี้ เสนอปรับโครงสร้างหนี้ '+rs.length+' กลุ่ม ขอให้คณะกรรมการพิจารณา');
   if(urgent.length) auto.push('ยังมีกลุ่มที่ถูกทวงถามครั้งที่ 2 และยังไม่ได้ลงพื้นที่ในเดือนนี้ '+urgent.length+' กลุ่ม จะเร่งติดตามในเดือนถัดไป');
-  return {mk,list,logs,visited,R,need,by,paidAmt,paidGroups:new Set(R.paid.map(e=>e.key)).size,tbs:Object.values(tbs).sort((a,b)=>b.n-a.n),years,urgent,appts,rs,
-    loan:list.reduce((a,c)=>a+c.loan,0),closed:state.all.filter(isClosed).length,auto,officers:[...new Set(logs.map(e=>e.player))]};
+  const closed=(sc.level==='tb'?state.all.filter(c=>c.tambon===sc.tb):state.all).filter(isClosed).length;
+  return {sc,mk,list,logs,visited,R,need,by,paidAmt,paidGroups:new Set(R.paid.map(e=>e.key)).size,units,years,urgent,appts,rs,
+    loan:list.reduce((a,c)=>a+c.loan,0),closed,auto,unitLabel:sc.level==='tb'?'หมู่บ้าน':'ตำบล'};
+}
+// ---------- รายกลุ่ม (ทุกช่วงเวลา) ----------
+function groupData(key){
+  const c=state.all.find(x=>x.key===key); if(!c) return null;
+  const logs=state.log.filter(e=>e.key===key).sort((a,b)=>String(a.ts).localeCompare(String(b.ts)));
+  const paid=logs.filter(e=>e.result==='paid'), appts=logs.filter(e=>e.result==='appt'&&e.appt);
+  const lastVisit=[...logs].reverse().find(e=>RESULTS[e.result]&&RESULTS[e.result].visit);
+  const today=new Date().toISOString().slice(0,10);
+  const nextAppt=appts.map(e=>e.appt).filter(a=>a>=today).sort()[0]||'';
+  const auto=[];
+  if(c.st.key==='d2'&&!lastVisit) auto.push('กลุ่มถูกทวงถามครั้งที่ 2 แต่ยังไม่มีบันทึกการลงพื้นที่ จะเร่งลงพื้นที่ติดตาม');
+  if(logs.some(e=>e.result==='rs')) auto.push('กลุ่มแจ้งปัญหาการชำระหนี้ เสนอปรับโครงสร้างหนี้ ขอให้คณะกรรมการพิจารณา');
+  if(logs.filter(e=>e.result==='none').length>=2) auto.push('ลงพื้นที่แล้วไม่พบผู้กู้หลายครั้ง จะประสานผู้นำชุมชนเพื่อนัดหมาย');
+  if(nextAppt) auto.push('กลุ่มนัดชำระวันที่ '+thDate(new Date(nextAppt))+' จะติดตามตามนัด');
+  return {sc:{level:'grp',key},c,logs,paidAmt:paid.reduce((a,e)=>a+(+e.amount||0),0),paidN:paid.length,lastVisit,nextAppt,auto};
 }
 function reportFields(){
   const amp=mostCommon(state.all.map(c=>c.amp));
   return {to:store.get('vq-rpt-to')||('พัฒนาการอำเภอ'+(amp||'')),from:state.player,pos:store.get('vq-rpt-pos')||'พัฒนากร',probs:''};
 }
-function reportTitle(d){return 'รายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี'+(AREA?' '+AREA:'')+' ประจำเดือน'+monthName(d.mk)}
+function reportTitle(d){
+  if(d.sc.level==='grp') return 'รายงานการติดตามหนี้รายกลุ่ม กองทุนพัฒนาบทบาทสตรี: '+d.c.project+' (สัญญา '+d.c.contract+')';
+  return 'รายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี'+(d.sc.level==='tb'?' ตำบล'+d.sc.tb:'')+(AREA?' '+AREA:'')+' ประจำเดือน'+monthName(d.mk);
+}
+// ---------- HTML ----------
+const ROW=a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+function signHTML(f){return `<p style="margin-top:10px">จึงเรียนมาเพื่อโปรดทราบ</p>
+    <div class="sign">(ลงชื่อ)................................................<br>(${esc(f.from)})<br>${esc(f.pos)}<br>วันที่ ${thDate(new Date())}</div>`}
+function probsHTML(f,n){return `<h4>${n}. ปัญหา อุปสรรค และข้อเสนอแนะ</h4>${f.probs.trim()?`<div style="white-space:pre-wrap">${esc(f.probs.trim())}</div>`:'<div>- ไม่มี -</div>'}`}
 function reportHTML(d,f){
-  const ROW=(a)=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+  if(d.sc.level==='grp') return groupHTML(d,f);
+  const where=d.sc.level==='tb'?'ตำบล'+d.sc.tb:'';
   return `<div class="rpt" id="rptDoc">
     <div class="rhead">${esc(reportTitle(d))}</div>
     <div>เรียน ${esc(f.to)}</div>
-    <p style="margin:6px 0">ข้าพเจ้า ${esc(f.from)} ตำแหน่ง ${esc(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี ประจำเดือน${esc(monthName(d.mk))} ดังนี้</p>
-    <h4>1. ภาพรวมลูกหนี้ (เฉพาะกลุ่มที่เปิดโครงการ)</h4>
+    <p style="margin:6px 0">ข้าพเจ้า ${esc(f.from)} ตำแหน่ง ${esc(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี${where?' '+esc(where):''} ประจำเดือน${esc(monthName(d.mk))} ดังนี้</p>
+    <h4>1. ภาพรวมลูกหนี้${where?' '+esc(where):''} (เฉพาะกลุ่มที่เปิดโครงการ)</h4>
     <ul><li>จำนวนสัญญา/กลุ่ม ${d.list.length} กลุ่ม วงเงินกู้รวม ${baht(d.loan)}${d.closed?` (ไม่รวมกลุ่มที่ปิดโครงการ ${d.closed} กลุ่ม)`:''}</li>
       <li>ทวงถามครั้งที่ 2 ${d.by.d2} · ทวงถามครั้งที่ 1 ${d.by.d1} · ค้างชำระ ${d.by.late} · ปรับโครงสร้างหนี้ ${d.by.rs} · รอชำระ ${d.by.wait} · ชำระครบ ${d.by.paid} กลุ่ม</li></ul>
     <h4>2. ผลการลงพื้นที่ติดตามในเดือนนี้</h4>
     <ul><li>ลงพื้นที่ติดตาม ${d.visited.size} กลุ่ม จากที่ต้องติดตาม ${d.need.length} กลุ่ม (${pct(d.visited.size,d.need.length)}) รวม ${d.logs.length} ครั้ง</li>
       <li>รับชำระเงิน ${d.paidGroups} กลุ่ม เป็นเงิน ${baht(d.paidAmt)}</li>
       <li>นัดชำระ ${d.R.appt.length} ราย · แจ้งหนังสือทวงถาม ${d.R.letter.length} ราย · เสนอปรับโครงสร้างหนี้ ${d.R.rs.length} ราย · เยี่ยมติดตามกลุ่ม ${d.R.visit.length} ราย · ไม่พบผู้กู้ ${d.R.none.length} ครั้ง</li></ul>
-    <h4>3. แยกตามตำบล</h4>
-    <div class="tbl"><table><thead><tr><th>ตำบล</th><th>กลุ่ม</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ลงพื้นที่</th><th>รับชำระ</th></tr></thead><tbody>
-      ${d.tbs.map(t=>ROW([esc(t.name),t.n,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])).join('')}</tbody></table></div>
+    <h4>3. แยกตาม${d.unitLabel}</h4>
+    <div class="tbl"><table><thead><tr><th>${d.unitLabel}</th><th>กลุ่ม</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ลงพื้นที่</th><th>รับชำระ</th></tr></thead><tbody>
+      ${d.units.map(t=>ROW([esc(t.name),t.n,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])).join('')}</tbody></table></div>
     <h4>4. แยกตามปีงบประมาณ</h4>
     <div class="tbl"><table><thead><tr><th>ปีงบ</th><th>กลุ่ม</th><th>ชำระครบ</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ปรับโครงสร้าง</th><th>เงินกู้</th></tr></thead><tbody>
       ${d.years.map(r=>ROW([r.y,r.n,r.paid,r.d2,r.d1,r.rs,baht(r.loan)])).join('')}</tbody></table></div>
@@ -1515,40 +1553,73 @@ function reportHTML(d,f){
     ${d.urgent.length?`<ol>${d.urgent.slice(0,15).map(c=>`<li>${esc(c.project)} ต.${esc(c.tambon)} ม.${esc(c.moo||'-')} ปีงบ ${esc(c.year)} สัญญา ${esc(c.contract)} เงินกู้ ${baht(c.loan)}</li>`).join('')}</ol>${d.urgent.length>15?`<div>และอีก ${d.urgent.length-15} กลุ่ม</div>`:''}`:'<div>- ไม่มี -</div>'}
     <h4>6. นัดชำระที่ได้รับในเดือนนี้</h4>
     ${d.appts.length?`<ol>${d.appts.map(a=>`<li>${esc(a.c.project)} ต.${esc(a.c.tambon)} นัดวันที่ ${a.appt?thDate(new Date(a.appt)):'-'}${a.note?' ('+esc(a.note)+')':''}</li>`).join('')}</ol>`:'<div>- ไม่มี -</div>'}
-    <h4>7. ปัญหา อุปสรรค และข้อเสนอแนะ</h4>
-    ${f.probs.trim()?`<div style="white-space:pre-wrap">${esc(f.probs.trim())}</div>`:'<div>- ไม่มี -</div>'}
-    <p style="margin-top:10px">จึงเรียนมาเพื่อโปรดทราบ</p>
-    <div class="sign">(ลงชื่อ)................................................<br>(${esc(f.from)})<br>${esc(f.pos)}<br>วันที่ ${thDate(new Date())}</div>
+    ${probsHTML(f,7)}${signHTML(f)}
   </div>`;
 }
+function groupHTML(d,f){
+  const c=d.c;
+  return `<div class="rpt" id="rptDoc">
+    <div class="rhead">${esc(reportTitle(d))}</div>
+    <div>เรียน ${esc(f.to)}</div>
+    <p style="margin:6px 0">ข้าพเจ้า ${esc(f.from)} ตำแหน่ง ${esc(f.pos)} ขอรายงานผลการติดตามหนี้ของกลุ่ม${esc(c.project)} ดังนี้</p>
+    <h4>1. ข้อมูลกลุ่ม</h4>
+    <div class="tbl"><table><tbody>
+      ${ROW(['ชื่อโครงการ/กลุ่ม',esc(c.project)])}${ROW(['ที่ตั้ง','ม.'+esc(c.moo||'-')+(c.vil?' '+esc(c.vil):'')+' ต.'+esc(c.tambon)+(c.amp?' อ.'+esc(c.amp):'')])}
+      ${ROW(['ปีงบประมาณ',esc(c.year)])}${ROW(['เลขที่สัญญา',esc(c.contract)])}${ROW(['จำนวนเงินกู้',baht(c.loan)])}
+      ${ROW(['สถานะการชำระหนี้',esc(c.pay||c.st.label)])}${ROW(['สถานะโครงการ',esc(c.proj||'-')])}</tbody></table></div>
+    <h4>2. สรุปการติดตาม</h4>
+    <ul><li>ลงพื้นที่/บันทึกการติดตามทั้งหมด ${d.logs.length} ครั้ง${d.lastVisit?` · ลงพื้นที่ล่าสุด ${thDate(new Date(d.lastVisit.ts))} (${esc(resLabel(d.lastVisit.result))})`:' · ยังไม่มีบันทึกการลงพื้นที่'}</li>
+      <li>รับชำระที่บันทึกไว้ ${d.paidN} ครั้ง รวม ${baht(d.paidAmt)}</li>
+      <li>นัดชำระครั้งถัดไป: ${d.nextAppt?thDate(new Date(d.nextAppt)):'ไม่มี'}</li></ul>
+    <h4>3. ประวัติการติดตาม</h4>
+    ${d.logs.length?`<div class="tbl"><table><thead><tr><th>วันที่</th><th>ผล</th><th>เงิน/วันนัด</th><th>บันทึก</th><th>ผู้บันทึก</th></tr></thead><tbody>
+      ${d.logs.map(e=>ROW([thShort(e.ts),esc(resLabel(e.result)),+e.amount?baht(e.amount):e.appt?'นัด '+thShort(e.appt):'-',esc(e.note||'-'),esc(e.player)])).join('')}</tbody></table></div>`:'<div>- ยังไม่มี -</div>'}
+    ${probsHTML(f,4)}${signHTML(f)}
+  </div>`;
+}
+// ---------- ข้อความ (ส่งไลน์) ----------
 function reportText(d,f){
-  const L=[reportTitle(d),'เรียน '+f.to,'',
+  if(d.sc.level==='grp'){const c=d.c;return [reportTitle(d),'เรียน '+f.to,'',
+    '1) ข้อมูลกลุ่ม: ม.'+(c.moo||'-')+' ต.'+c.tambon+' · ปีงบ '+c.year+' · สัญญา '+c.contract+' · เงินกู้ '+baht(c.loan),
+    '   สถานะหนี้: '+(c.pay||c.st.label)+' · สถานะโครงการ: '+(c.proj||'-'),
+    '2) ติดตามแล้ว '+d.logs.length+' ครั้ง'+(d.lastVisit?' · ล่าสุด '+thShort(d.lastVisit.ts)+' ('+resLabel(d.lastVisit.result)+')':'')+' · รับชำระรวม '+baht(d.paidAmt)+' · นัดถัดไป '+(d.nextAppt?thShort(d.nextAppt):'ไม่มี'),
+    '3) ประวัติ:',...d.logs.slice(-10).map(e=>'   '+thShort(e.ts)+' '+resLabel(e.result)+(+e.amount?' '+baht(e.amount):'')+(e.appt?' นัด '+thShort(e.appt):'')+(e.note?' · '+e.note:'')),
+    '4) ปัญหา/ข้อเสนอแนะ: '+(f.probs.trim()||'ไม่มี'),'',f.from+' '+f.pos+' · '+thDate(new Date())].join('\n')}
+  const pre=d.sc.level==='tb'?'   ':'   ';
+  return [reportTitle(d),'เรียน '+f.to,'',
     '1) ภาพรวม: '+d.list.length+' กลุ่ม วงเงินกู้ '+baht(d.loan)+' | ทวงถาม 2: '+d.by.d2+' · ทวงถาม 1: '+d.by.d1+' · ค้างชำระ: '+d.by.late+' · ปรับโครงสร้าง: '+d.by.rs+' · รอชำระ: '+d.by.wait,
     '2) ลงพื้นที่ '+d.visited.size+'/'+d.need.length+' กลุ่ม ('+pct(d.visited.size,d.need.length)+') | รับชำระ '+d.paidGroups+' กลุ่ม '+baht(d.paidAmt)+' | นัดชำระ '+d.R.appt.length+' | หนังสือทวงถาม '+d.R.letter.length+' | เสนอปรับโครงสร้าง '+d.R.rs.length+' | ไม่พบ '+d.R.none.length,
-    '3) แยกตำบล (ลงพื้นที่/ต้องติดตาม):',...d.tbs.map(t=>'   ต.'+t.name+' '+t.vis+'/'+t.need+(t.d2?' · ทวง2 '+t.d2:'')+(t.amt?' · รับชำระ '+baht(t.amt):'')),
+    '3) แยก'+d.unitLabel+' (ลงพื้นที่/ต้องติดตาม):',...d.units.map(t=>pre+t.name+' '+t.vis+'/'+t.need+(t.d2?' · ทวง2 '+t.d2:'')+(t.amt?' · รับชำระ '+baht(t.amt):'')),
     '4) เร่งติดตาม (ทวง 2 ยังไม่ลงพื้นที่): '+d.urgent.length+' กลุ่ม',...d.urgent.slice(0,10).map((c,i)=>'   '+(i+1)+'. '+c.project+' ต.'+c.tambon+' ปี'+yy(c.year)+' '+baht(c.loan)),
     '5) นัดชำระ: '+(d.appts.length?'':'ไม่มี'),...d.appts.map((a,i)=>'   '+(i+1)+'. '+a.c.project+' ต.'+a.c.tambon+' นัด '+(a.appt?thDate(new Date(a.appt)):'-')),
-    '6) ปัญหา/ข้อเสนอแนะ: '+(f.probs.trim()||'ไม่มี'),'',f.from+' '+f.pos+' · '+thDate(new Date())];
-  return L.join('\n');
+    '6) ปัญหา/ข้อเสนอแนะ: '+(f.probs.trim()||'ไม่มี'),'',f.from+' '+f.pos+' · '+thDate(new Date())].join('\n');
 }
+// ---------- Markdown (เอกสาร Claude Docs) ----------
 function reportMarkdown(d,f){
   const md=s=>String(s).replace(/([|*_#`\\])/g,'\\$1');
   const T=(h,rows)=>'| '+h.join(' | ')+' |\n|'+h.map(()=>'---').join('|')+'|\n'+rows.map(r=>'| '+r.map(md).join(' | ')+' |').join('\n');
-  return [`**เรียน** ${md(f.to)}`,'',`ข้าพเจ้า ${md(f.from)} ตำแหน่ง ${md(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี ประจำเดือน${monthName(d.mk)} ดังนี้`,'',
+  const sign=['','จึงเรียนมาเพื่อโปรดทราบ','',`(ลงชื่อ) ................................................  `,`(${md(f.from)})  `,`${md(f.pos)}  `,`วันที่ ${thDate(new Date())}`];
+  const probs=f.probs.trim()?md(f.probs.trim()):'- ไม่มี -';
+  if(d.sc.level==='grp'){const c=d.c;return [`**เรียน** ${md(f.to)}`,'',`ข้าพเจ้า ${md(f.from)} ตำแหน่ง ${md(f.pos)} ขอรายงานผลการติดตามหนี้ของกลุ่ม${md(c.project)} ดังนี้`,'',
+    '## 1. ข้อมูลกลุ่ม',T(['รายการ','ข้อมูล'],[['ชื่อโครงการ/กลุ่ม',c.project],['ที่ตั้ง','ม.'+(c.moo||'-')+(c.vil?' '+c.vil:'')+' ต.'+c.tambon+(c.amp?' อ.'+c.amp:'')],['ปีงบประมาณ',c.year],['เลขที่สัญญา',c.contract],['จำนวนเงินกู้',baht(c.loan)],['สถานะการชำระหนี้',c.pay||c.st.label],['สถานะโครงการ',c.proj||'-']]),'',
+    '## 2. สรุปการติดตาม',`- บันทึกการติดตามทั้งหมด ${d.logs.length} ครั้ง${d.lastVisit?` · ลงพื้นที่ล่าสุด ${thDate(new Date(d.lastVisit.ts))} (${resLabel(d.lastVisit.result)})`:''}`,`- รับชำระที่บันทึกไว้ ${d.paidN} ครั้ง รวม ${baht(d.paidAmt)}`,`- นัดชำระครั้งถัดไป: ${d.nextAppt?thDate(new Date(d.nextAppt)):'ไม่มี'}`,'',
+    '## 3. ประวัติการติดตาม',d.logs.length?T(['วันที่','ผล','เงิน/วันนัด','บันทึก','ผู้บันทึก'],d.logs.map(e=>[thShort(e.ts),resLabel(e.result),+e.amount?baht(e.amount):e.appt?'นัด '+thShort(e.appt):'-',e.note||'-',e.player])):'- ยังไม่มี -','',
+    '## 4. ปัญหา อุปสรรค และข้อเสนอแนะ',probs,...sign].join('\n')}
+  const where=d.sc.level==='tb'?' ตำบล'+d.sc.tb:'';
+  return [`**เรียน** ${md(f.to)}`,'',`ข้าพเจ้า ${md(f.from)} ตำแหน่ง ${md(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี${md(where)} ประจำเดือน${monthName(d.mk)} ดังนี้`,'',
     '## 1. ภาพรวมลูกหนี้ (เฉพาะกลุ่มที่เปิดโครงการ)',`- จำนวนสัญญา/กลุ่ม ${d.list.length} กลุ่ม วงเงินกู้รวม ${baht(d.loan)}${d.closed?` (ไม่รวมกลุ่มที่ปิดโครงการ ${d.closed} กลุ่ม)`:''}`,
     `- ทวงถามครั้งที่ 2: ${d.by.d2} · ทวงถามครั้งที่ 1: ${d.by.d1} · ค้างชำระ: ${d.by.late} · ปรับโครงสร้างหนี้: ${d.by.rs} · รอชำระ: ${d.by.wait} · ชำระครบ: ${d.by.paid}`,'',
     '## 2. ผลการลงพื้นที่ติดตามในเดือนนี้',`- ลงพื้นที่ ${d.visited.size} กลุ่ม จากที่ต้องติดตาม ${d.need.length} กลุ่ม (${pct(d.visited.size,d.need.length)}) รวม ${d.logs.length} ครั้ง`,
     `- รับชำระเงิน ${d.paidGroups} กลุ่ม เป็นเงิน ${baht(d.paidAmt)}`,`- นัดชำระ ${d.R.appt.length} · แจ้งหนังสือทวงถาม ${d.R.letter.length} · เสนอปรับโครงสร้างหนี้ ${d.R.rs.length} · เยี่ยมติดตามกลุ่ม ${d.R.visit.length} · ไม่พบผู้กู้ ${d.R.none.length}`,'',
-    '## 3. แยกตามตำบล',T(['ตำบล','กลุ่ม','ทวง 2','ทวง 1/ค้าง','ลงพื้นที่','รับชำระ'],d.tbs.map(t=>[t.name,t.n,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])),'',
+    '## 3. แยกตาม'+d.unitLabel,T([d.unitLabel,'กลุ่ม','ทวง 2','ทวง 1/ค้าง','ลงพื้นที่','รับชำระ'],d.units.map(t=>[t.name,t.n,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])),'',
     '## 4. แยกตามปีงบประมาณ',T(['ปีงบ','กลุ่ม','ชำระครบ','ทวง 2','ทวง 1/ค้าง','ปรับโครงสร้าง','เงินกู้'],d.years.map(r=>[r.y,r.n,r.paid,r.d2,r.d1,r.rs,baht(r.loan)])),'',
     '## 5. กลุ่มที่ต้องเร่งติดตาม',d.urgent.length?d.urgent.slice(0,30).map((c,i)=>`${i+1}. ${md(c.project)} ต.${md(c.tambon)} ม.${md(c.moo||'-')} ปีงบ ${c.year} สัญญา ${md(c.contract)} เงินกู้ ${baht(c.loan)}`).join('\n'):'- ไม่มี -','',
     '## 6. นัดชำระที่ได้รับในเดือนนี้',d.appts.length?d.appts.map((a,i)=>`${i+1}. ${md(a.c.project)} ต.${md(a.c.tambon)} นัดวันที่ ${a.appt?thDate(new Date(a.appt)):'-'}`).join('\n'):'- ไม่มี -','',
-    '## 7. ปัญหา อุปสรรค และข้อเสนอแนะ',f.probs.trim()?md(f.probs.trim()):'- ไม่มี -','','จึงเรียนมาเพื่อโปรดทราบ','',
-    `(ลงชื่อ) ................................................  `,`(${md(f.from)})  `,`${md(f.pos)}  `,`วันที่ ${thDate(new Date())}`].join('\n');
+    '## 7. ปัญหา อุปสรรค และข้อเสนอแนะ',probs,...sign].join('\n');
 }
-async function createReportDoc(d,f,btn){
+async function createReportDoc(d,f){
   const mcp=await getMcp(); if(!mcp) throw new Error('สร้างเอกสารได้เฉพาะตอนเปิดหน้านี้บน claude.ai');
-  const name=reportTitle(d).slice(0,200), markdown=reportMarkdown(d,f);
+  const name=reportTitle(d).replace(/[\u0000-\u001f]/g,' ').slice(0,200), markdown=reportMarkdown(d,f);
   if(new TextEncoder().encode(markdown).length>=32000) throw new Error('รายงานยาวเกินไปสำหรับเอกสาร ใช้ปุ่มคัดลอกแทน');
   try{
     const r=await mcp.callTool('Claude Docs','batch',{container:{kind:'project',create:{name,doc:{markdown}}},batch:[]});
@@ -1560,39 +1631,71 @@ async function createReportDoc(d,f,btn){
     throw new Error('ไม่แน่ใจว่าสร้างเอกสารสำเร็จหรือไม่ ลองดูใน Claude Docs ก่อนกดซ้ำ');
   }
 }
-function reportDialog(mk,f0){
+// ---------- หน้ารายงาน ----------
+function reportDialog(mk,f0,sc){
+  sc=sc||(state.rptScope)||{level:'amp'};
+  if(sc.level==='grp'&&!state.all.some(c=>c.key===sc.key)) sc={level:'amp'};
+  if(sc.level==='tb'&&!clusters.some(c=>c.name===sc.tb)) sc={level:'amp'};
+  state.rptScope=sc;
   const now=monthKey(new Date());
   const months=[...new Set([now,...state.log.map(e=>monthKey(e.ts))])].sort().reverse();
   mk=mk||now;
-  const d=reportData(mk);
+  const build=(m,s)=>s.level==='grp'?groupData(s.key):reportData(m,s);
+  const d=build(mk,sc);
   const f=f0||{...reportFields(),probs:d.auto.map(x=>'- '+x).join('\n')};
+  const tbNow=sc.level==='tb'?sc.tb:sc.level==='grp'?(state.all.find(c=>c.key===sc.key)||{}).tambon:'';
+  const tbNames=clusters.map(c=>c.name);
+  const grpList=state.all.filter(c=>!tbNow||c.tambon===tbNow).sort((a,b)=>a.project.localeCompare(b.project,'th'));
   openModal(`<h2>รายงานผู้บังคับบัญชา</h2>
     <p class="sub">สร้างจากข้อมูลในเกม${DEMO&&!isFileId(state.ss.id)?' (ข้อมูลตัวอย่าง)':''} · แก้ช่องด้านล่างได้ ตัวรายงานจะเปลี่ยนตาม</p>
+    <div class="ychips" role="group" aria-label="ระดับรายงาน" style="margin-bottom:8px">
+      ${[['amp','รายอำเภอ'],['tb','รายตำบล'],['grp','รายกลุ่ม']].map(([k,l])=>`<button class="ybtn" style="--yc:#3d9a5b" data-lv="${k}" aria-pressed="${sc.level===k}">${l}</button>`).join('')}
+    </div>
     <div class="rptf">
-      <div><label class="f" for="rpMonth">ประจำเดือน</label><select id="rpMonth">${months.map(m=>`<option value="${m}" ${m===mk?'selected':''}>${monthName(m)}</option>`).join('')}</select></div>
+      ${sc.level!=='amp'?`<div><label class="f" for="rpTb">ตำบล</label><select id="rpTb">${sc.level==='grp'?'<option value="">ทุกตำบล</option>':''}${tbNames.map(t=>`<option ${t===tbNow?'selected':''} value="${esc(t)}">ต.${esc(t)}</option>`).join('')}</select></div>`:''}
+      ${sc.level==='grp'?`<div><label class="f" for="rpGrp">กลุ่ม</label><select id="rpGrp">${grpList.map(c=>`<option ${c.key===sc.key?'selected':''} value="${esc(c.key)}">${esc(trunc(c.project,24))} · ${esc(c.contract)}${isClosed(c)?' (ปิด)':''}</option>`).join('')}</select></div>`:
+        `<div><label class="f" for="rpMonth">ประจำเดือน</label><select id="rpMonth">${months.map(m=>`<option value="${m}" ${m===mk?'selected':''}>${monthName(m)}</option>`).join('')}</select></div>`}
       <div><label class="f" for="rpTo">เรียน</label><input id="rpTo" maxlength="80" value="${esc(f.to)}"></div>
       <div><label class="f" for="rpFrom">ผู้รายงาน</label><input id="rpFrom" maxlength="60" value="${esc(f.from)}"></div>
       <div><label class="f" for="rpPos">ตำแหน่ง</label><input id="rpPos" maxlength="60" value="${esc(f.pos)}"></div>
     </div>
     <label class="f" for="rpProbs">ปัญหา อุปสรรค และข้อเสนอแนะ</label><textarea id="rpProbs" maxlength="1500">${esc(f.probs)}</textarea>
-    <div id="rpBox">${reportHTML(d,f)}</div>
+    <div id="rpBox">${d?reportHTML(d,f):'<p class="sub">เลือกกลุ่มที่ต้องการรายงาน</p>'}</div>
     <div class="err" id="rpErr"></div>
     <div class="row"><button class="btn pri" id="rpCopy">คัดลอกข้อความ (ส่งไลน์)</button>${HAS_CLAUDE?'<button class="btn" id="rpDoc">สร้างเป็นเอกสาร</button>':''}</div>
     <p class="note">รายงานไม่มีชื่อและที่อยู่ผู้กู้ ใช้ชื่อโครงการ ตำบล และเลขที่สัญญา${HAS_CLAUDE?' · "สร้างเป็นเอกสาร" จะสร้างเอกสารใหม่ใน Claude Docs ของคุณ ดาวน์โหลดเป็น Word/PDF หรือแชร์ต่อได้':''}</p>
     <div class="row"><button class="btn" data-close>ปิด</button></div>`);
   $('#modalBody').scrollTop=0;
   const read=()=>({to:$('#rpTo').value.trim(),from:$('#rpFrom').value.trim(),pos:$('#rpPos').value.trim(),probs:$('#rpProbs').value});
-  const rerender=()=>{const nf=read();store.set('vq-rpt-to',nf.to);store.set('vq-rpt-pos',nf.pos);$('#rpBox').innerHTML=reportHTML(reportData($('#rpMonth').value),nf)};
+  const curMk=()=>$('#rpMonth')?$('#rpMonth').value:mk;
+  const cur=()=>build(curMk(),state.rptScope);
+  const rerender=()=>{const nf=read();store.set('vq-rpt-to',nf.to);store.set('vq-rpt-pos',nf.pos);const nd=cur();if(nd)$('#rpBox').innerHTML=reportHTML(nd,nf)};
   ['rpTo','rpFrom','rpPos','rpProbs'].forEach(id=>$('#'+id).addEventListener('input',rerender));
-  $('#rpMonth').onchange=()=>{const nf=read();const nd=reportData($('#rpMonth').value);reportDialog($('#rpMonth').value,{...nf,probs:nd.auto.map(x=>'- '+x).join('\n')})};
+  const reopen=(m,s)=>{const nf=read();const nd=build(m,s);reportDialog(m,{...nf,probs:nd?nd.auto.map(x=>'- '+x).join('\n'):''},s)};
+  $('#modalBody').querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{
+    const lv=b.dataset.lv;
+    if(lv==='amp') return reopen(curMk(),{level:'amp'});
+    if(lv==='tb') return reopen(curMk(),{level:'tb',tb:tbNow||tbNames[0]});
+    const g=state.contracts.filter(c=>!tbNow||c.tambon===tbNow).sort(byPriority)[0]||state.all[0];
+    if(g) reopen(curMk(),{level:'grp',key:g.key});
+  });
+  const ms=$('#rpMonth'); if(ms) ms.onchange=()=>reopen(ms.value,state.rptScope);
+  const ts=$('#rpTb'); if(ts) ts.onchange=()=>{
+    if(state.rptScope.level==='tb') return reopen(curMk(),{level:'tb',tb:ts.value});
+    const g=state.all.filter(c=>!ts.value||c.tambon===ts.value).sort((a,b)=>a.project.localeCompare(b.project,'th'))[0];
+    if(g) reopen(curMk(),{level:'grp',key:g.key});
+  };
+  const gs=$('#rpGrp'); if(gs) gs.onchange=()=>reopen(curMk(),{level:'grp',key:gs.value});
   $('#rpCopy').onclick=()=>{
-    const txt=reportText(reportData($('#rpMonth').value),read());
+    const nd=cur(); if(!nd) return;
+    const txt=reportText(nd,read());
     const fallback=()=>{const ta=document.createElement('textarea');ta.value=txt;ta.style.cssText='width:100%;min-height:160px;margin-top:8px';$('#rpErr').after(ta);ta.focus();ta.select();toast('คัดลอกอัตโนมัติไม่ได้ เลือกข้อความแล้วกดคัดลอกเอง')};
     try{navigator.clipboard.writeText(txt).then(()=>toast('คัดลอกรายงานแล้ว วางในไลน์ได้เลย'),fallback)}catch(e){fallback()}
   };
   const db=$('#rpDoc'); if(db) db.onclick=async()=>{
+    const nd=cur(); if(!nd) return;
     db.disabled=true;db.textContent='กำลังสร้างเอกสาร…';$('#rpErr').textContent='';
-    try{const url=await createReportDoc(reportData($('#rpMonth').value),read(),db);
+    try{const url=await createReportDoc(nd,read());
       $('#rpErr').innerHTML=url?`<span style="color:#3d9a5b">สร้างเอกสารแล้ว: <a href="${esc(url)}" target="_blank" rel="noopener">เปิดเอกสาร</a></span>`:'<span style="color:#3d9a5b">สร้างเอกสารแล้ว ดูได้ใน Claude Docs</span>';
       db.textContent='สร้างแล้ว';}
     catch(err){$('#rpErr').textContent=err.message||String(err);db.disabled=false;db.textContent='สร้างเป็นเอกสาร'}
