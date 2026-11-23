@@ -211,8 +211,7 @@ td .go{padding:3px 8px;font-size:12px}
     <label class="f" for="inName">ชื่อพัฒนากร</label>
     <input id="inName" maxlength="30" placeholder="เช่น สมหญิง" required>
     <div class="err" id="loginErr"></div>
-    <div class="row"><button class="btn pri" id="btnStart" type="submit">เริ่มเควส</button></div>
-    <div class="row"><button class="btn" id="btnLand" type="button">เล่นแนวนอนเต็มจอ</button></div>
+    <div class="row"><button class="btn pri" id="btnStart" type="submit">เริ่มออกตรวจพื้นที่</button></div>
     <div class="row" id="installRow" hidden><button class="btn" id="btnInstall" type="button">📲 ติดตั้งเป็นแอปในมือถือ</button></div>
     <p class="note" id="iosHint" hidden>iPhone: กดปุ่มแชร์ ⬆️ ใน Safari แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"</p>
     <p class="sub" style="margin:12px 0 0">ชีตข้อมูล: <b id="ssNow">-</b></p>
@@ -1244,7 +1243,7 @@ async function switchSheet(id,name){
   const prev={...state.ss};
   state.ss={id:id||'',name:name||''};
   state.tracked=null;state.filter=null;state.mapFilter=null;
-  if(!state.running){store.set('vq-ss',state.ss);updateSheetLabel();closeModal();toast('เลือกชีตแล้ว กดเริ่มเควสเพื่อโหลดข้อมูล');return}
+  if(!state.running){store.set('vq-ss',state.ss);updateSheetLabel();closeModal();toast('เลือกชีตแล้ว กดเริ่มออกตรวจพื้นที่เพื่อโหลดข้อมูล');return}
   try{
     await loadData(false);
     store.set('vq-ss',state.ss);updateSheetLabel();updateFilterChip();updateBadge();
@@ -1329,7 +1328,7 @@ function resetDialog(){
     try{const ks=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^(vq-|vq2-)/.test(k))ks.push(k)}ks.forEach(k=>localStorage.removeItem(k))}catch(e){}
     state.ss={id:'',name:''};state.running=false;state.tracked=null;state.filter=null;state.mapFilter=null;walk=null;
     closeModal();$('#hud').hidden=true;$('#login').hidden=false;$('#inName').value='';
-    const bs=$('#btnStart');bs.disabled=false;bs.textContent='เริ่มเควส';updateSheetLabel();
+    const bs=$('#btnStart');bs.disabled=false;bs.textContent='เริ่มออกตรวจพื้นที่';updateSheetLabel();
     try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
     toast('รีเซ็ตแล้ว');
   };
@@ -1750,7 +1749,6 @@ async function goLandscape(){
   if(!ok) toast('หมุนโทรศัพท์เป็นแนวนอนได้เลย ถ้าจอไม่หมุน ให้ปิดล็อกการหมุนจอในแถบตั้งค่าด่วน');
   return ok;
 }
-$('#btnLand').addEventListener('click',async()=>{await goLandscape(); if($('#inName').value.trim()) $('#loginForm').requestSubmit();});
 const isPortrait=()=>innerHeight>innerWidth&&innerWidth<700;
 $('#loginForm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -1762,7 +1760,7 @@ $('#loginForm').addEventListener('submit',async e=>{
     await loadData();
     $('#login').hidden=true; $('#hud').hidden=false; $('#demoTag').hidden=!DEMO; state.running=true;
     toast(isPortrait()?'แนะนำให้หมุนโทรศัพท์เป็นแนวนอน · แตะพื้นเพื่อเดิน ลากเพื่อเลื่อนแผนที่':'แตะพื้นเพื่อเดิน แตะบ้านเพื่อดูข้อมูล ลากเพื่อเลื่อนแผนที่');
-  }catch(err){ $('#loginErr').textContent=err.message||String(err); $('#btnStart').disabled=false; $('#btnStart').textContent='เริ่มเควส'; }
+  }catch(err){ $('#loginErr').textContent=err.message||String(err); $('#btnStart').disabled=false; $('#btnStart').textContent='เริ่มออกตรวจพื้นที่'; }
 });
 resize(); requestAnimationFrame(loop);
 </script>
