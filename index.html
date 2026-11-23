@@ -211,6 +211,8 @@ td .go{padding:3px 8px;font-size:12px}
     <div class="err" id="loginErr"></div>
     <div class="row"><button class="btn pri" id="btnStart" type="submit">เริ่มเควส</button></div>
     <div class="row"><button class="btn" id="btnLand" type="button">เล่นแนวนอนเต็มจอ</button></div>
+    <div class="row" id="installRow" hidden><button class="btn" id="btnInstall" type="button">📲 ติดตั้งเป็นแอปในมือถือ</button></div>
+    <p class="note" id="iosHint" hidden>iPhone: กดปุ่มแชร์ ⬆️ ใน Safari แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"</p>
     <p class="sub" style="margin:12px 0 0">ชีตข้อมูล: <b id="ssNow">-</b></p>
     <div class="row" style="margin-top:6px"><button class="btn small" id="btnSheet" type="button">เปลี่ยนชีต / อำเภอ</button><button class="btn small" id="btnReset" type="button">รีเซ็ตในเครื่อง</button></div>
     <p class="note" id="loginNote"></p>
@@ -1610,7 +1612,28 @@ async function loadData(keepPos){
   setTimeout(syncPending,800);
   updateHud();
 }
-$('#loginNote').textContent=DEMO
+// ===================== ติดตั้งเป็นแอป (PWA) เมื่อเปิดจากเว็บ เช่น GitHub Pages =====================
+const IS_WEBHOST=!GAS&&!HAS_CLAUDE&&location.protocol==='https:';
+const IS_STANDALONE=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if(IS_WEBHOST){
+  const add=(tag,attrs)=>{const el=document.createElement(tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));document.head.appendChild(el)};
+  add('link',{rel:'manifest',href:'manifest.webmanifest'});
+  add('link',{rel:'apple-touch-icon',href:'icons/apple-touch-icon.png'});
+  add('link',{rel:'icon',type:'image/png',href:'icons/icon-192.png'});
+  add('meta',{name:'theme-color',content:'#3d9a5b'});
+  add('meta',{name:'apple-mobile-web-app-capable',content:'yes'});
+  add('meta',{name:'apple-mobile-web-app-title',content:'พัฒนากร'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  let deferred=null;
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!IS_STANDALONE)$('#installRow').hidden=false});
+  addEventListener('appinstalled',()=>{$('#installRow').hidden=true;toast('ติดตั้งแอปแล้ว เปิดได้จากหน้าจอโฮม')});
+  $('#btnInstall').onclick=async()=>{if(!deferred){toast('กดเมนู ⋮ ของ Chrome แล้วเลือก "ติดตั้งแอป" หรือ "เพิ่มลงในหน้าจอหลัก"');return}
+    deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('#installRow').hidden=true};
+  if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!IS_STANDALONE) $('#iosHint').hidden=false;
+}
+$('#loginNote').textContent=IS_WEBHOST
+  ?'แอปนี้ใช้ข้อมูลจากไฟล์ Excel/CSV หรือข้อมูลที่วางจาก Google Sheet (กด "เปลี่ยนชีต / อำเภอ") ข้อมูลและผลลงพื้นที่เก็บในเครื่องนี้เท่านั้น เปิดได้แม้ไม่มีสัญญาณ'
+  :DEMO
   ?'ลิงก์นี้เป็นโหมดทดลอง ใช้ข้อมูลสมมติที่มีโครงสร้างเหมือนชีตจริง (ไม่มีชื่อคนจริง) ข้อมูลจริงจะเปิดผ่าน Google Apps Script ด้วยบัญชีของคุณเท่านั้น'
   :'ข้อมูลผู้กู้เป็นความลับของทางราชการ ห้ามแคปหน้าจอส่งต่อ';
 $('#inName').value=store.get('vq-name')||'';
