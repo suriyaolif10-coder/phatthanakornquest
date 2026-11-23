@@ -1,5 +1,5 @@
 /**
- * พัฒนากรออกเควส: ตัวเชื่อม Google Sheet (Google Apps Script)
+ * พัฒนากรกู้หนี้ (by Olifsuriya): ตัวเชื่อม Google Sheet (Google Apps Script)
  *
  * เกมอ่านทุกชีตที่ชื่อขึ้นต้นด้วย "ปี" (เช่น "ปี 60" … "ปี 70")
  * คอลัมน์ A–J: จังหวัด | อำเภอ/เขต | ปีงบประมาณ | เลขที่สัญญา | ชื่อโครงการ | ผู้เสนอ |
@@ -47,7 +47,7 @@ function use_(p) {
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('พัฒนากรออกเควส')
+    .setTitle('พัฒนากรกู้หนี้')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
 }
 
