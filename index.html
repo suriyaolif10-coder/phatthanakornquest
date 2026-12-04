@@ -522,7 +522,7 @@ function drawHouse(h,t){
   ctx.fillStyle='#9fd3e8';ctx.fillRect(-44,-30,20,16);ctx.fillRect(24,-30,20,16);
   ctx.restore();
   label(trunc(c.project,14),x,y+36,13.5);
-  label('ม.'+(c.moo||'-')+(c.vil?' '+trunc(c.vil,10):''),x,y+52,11.5,'#6c7562');
+  label('ม.'+(c.moo||'-')+' · '+trunc(String(c.contract),16),x,y+52,11.5,'#6c7562'); // เลขที่สัญญาบนแผนที่
   const paid=c.st.key==='paid', vis=!paid&&visitedThisMonth(c);
   const mk=Math.min(2.6,Math.max(1,.45/Z)); // ซูมออกมาก ๆ ป้ายปีและเครื่องหมายสถานะยังเห็นชัด
   // ป้ายปีที่กู้ (สีตามปีงบ)
