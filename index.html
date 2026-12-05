@@ -1125,11 +1125,10 @@ function journalDialog(mk){
     confirmDeleteLog(btn,e,()=>journalDialog(mk),j);
   });
   const js=$('#jsync'); if(js) js.onclick=async()=>{js.disabled=true;const n=await syncPending();if(!n)toast('ยังส่งไม่ได้ ลองใหม่เมื่อมีสัญญาณ');journalDialog(mk);updateHud()};
-  $('#jcsv').onclick=()=>{
-    try{const blob=new Blob([journalCSV(list)],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');
-      a.href=URL.createObjectURL(blob);a.download='บันทึกเยี่ยม_'+(mk==='all'?'ทั้งหมด':mk)+'.csv';document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('กำลังดาวน์โหลด ถ้าไม่มีไฟล์ขึ้น ให้ใช้ปุ่มคัดลอกแทน');}
-    catch(e){toast('ดาวน์โหลดไม่ได้ในหน้านี้ ใช้ปุ่มคัดลอกแทน')}
+  $('#jcsv').onclick=async()=>{
+    try{const r=await saveFile('บันทึกเยี่ยม_'+(mk==='all'?'ทั้งหมด':mk)+'.csv',journalCSV(list),'text/csv;charset=utf-8');
+      toast(r==='saved'?'บันทึกไฟล์ CSV แล้ว':'เริ่มดาวน์โหลดแล้ว ถ้าไม่มีไฟล์ขึ้น ให้ใช้ปุ่มคัดลอกแทน');}
+    catch(e){toast(e.message||'ดาวน์โหลดไม่ได้ในหน้านี้ ใช้ปุ่มคัดลอกแทน')}
   };
   $('#jcopy').onclick=()=>{
     const txt=journalText(list);
@@ -1693,8 +1692,9 @@ function reportDialog(mk,f0,sc){
     <label class="f" for="rpProbs">ปัญหา อุปสรรค และข้อเสนอแนะ</label><textarea id="rpProbs" maxlength="1500">${esc(f.probs)}</textarea>
     <div id="rpBox">${d?reportHTML(d,f):'<p class="sub">เลือกกลุ่มที่ต้องการรายงาน</p>'}</div>
     <div class="err" id="rpErr"></div>
-    <div class="row"><button class="btn pri" id="rpCopy">คัดลอกข้อความ (ส่งไลน์)</button>${HAS_CLAUDE?'<button class="btn" id="rpDoc">สร้างเป็นเอกสาร</button>':''}</div>
-    <p class="note">รายงานไม่มีชื่อและที่อยู่ผู้กู้ ใช้ชื่อโครงการ ตำบล และเลขที่สัญญา${HAS_CLAUDE?' · "สร้างเป็นเอกสาร" จะสร้างเอกสารใหม่ใน Claude Docs ของคุณ ดาวน์โหลดเป็น Word/PDF หรือแชร์ต่อได้':''}</p>
+    <div class="row"><button class="btn pri" id="rpWord">📄 ดาวน์โหลด Word (.docx)</button><button class="btn" id="rpCopy">คัดลอกข้อความ (ส่งไลน์)</button></div>
+    ${HAS_CLAUDE?'<div class="row"><button class="btn" id="rpDoc">สร้างเป็น Claude Docs</button></div>':''}
+    <p class="note">ไฟล์ Word ใช้ฟอนต์ TH Sarabun New 16 pt และขอบกระดาษ A4 แบบหนังสือราชการ เปิดแก้ใน Word, WPS หรือ Google Docs แล้วส่งต่อหรือพิมพ์เป็น PDF ได้ · รายงานไม่มีชื่อและที่อยู่ผู้กู้</p>
     <div class="row"><button class="btn" data-close>ปิด</button></div>`);
   $('#modalBody').scrollTop=0;
   const read=()=>({to:$('#rpTo').value.trim(),from:$('#rpFrom').value.trim(),pos:$('#rpPos').value.trim(),probs:$('#rpProbs').value});
@@ -1723,13 +1723,24 @@ function reportDialog(mk,f0,sc){
     const fallback=()=>{const ta=document.createElement('textarea');ta.value=txt;ta.style.cssText='width:100%;min-height:160px;margin-top:8px';$('#rpErr').after(ta);ta.focus();ta.select();toast('คัดลอกอัตโนมัติไม่ได้ เลือกข้อความแล้วกดคัดลอกเอง')};
     try{navigator.clipboard.writeText(txt).then(()=>toast('คัดลอกรายงานแล้ว วางในไลน์ได้เลย'),fallback)}catch(e){fallback()}
   };
+  $('#rpWord').onclick=async()=>{
+    const nd=cur(); if(!nd) return; const btn=$('#rpWord'); btn.disabled=true; $('#rpErr').textContent='';
+    try{
+      const bytes=mdToDocx(reportTitle(nd),reportMarkdown(nd,read()));
+      const fname=(reportTitle(nd).replace(/[\\/:*?"<>|]/g,' ').replace(/\s+/g,' ').slice(0,90)).trim()+'.docx';
+      const r=await saveFile(fname,bytes,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      if(r==='saved') $('#rpErr').innerHTML='<span style="color:#3d9a5b">บันทึกไฟล์ Word แล้ว ดูได้ในโฟลเดอร์ดาวน์โหลด หรือแอปไฟล์ของโทรศัพท์</span>';
+      else if(r==='started') $('#rpErr').innerHTML='<span style="color:#3d9a5b">เริ่มดาวน์โหลดแล้ว ถ้าไฟล์ไม่ขึ้น ให้ใช้ปุ่มคัดลอกแทน</span>';
+    }catch(err){ $('#rpErr').textContent=err.message||String(err); }
+    btn.disabled=false;
+  };
   const db=$('#rpDoc'); if(db) db.onclick=async()=>{
     const nd=cur(); if(!nd) return;
     db.disabled=true;db.textContent='กำลังสร้างเอกสาร…';$('#rpErr').textContent='';
     try{const url=await createReportDoc(nd,read());
       $('#rpErr').innerHTML=url?`<span style="color:#3d9a5b">สร้างเอกสารแล้ว: <a href="${esc(url)}" target="_blank" rel="noopener">เปิดเอกสาร</a></span>`:'<span style="color:#3d9a5b">สร้างเอกสารแล้ว ดูได้ใน Claude Docs</span>';
       db.textContent='สร้างแล้ว';}
-    catch(err){$('#rpErr').textContent=err.message||String(err);db.disabled=false;db.textContent='สร้างเป็นเอกสาร'}
+    catch(err){$('#rpErr').textContent=err.message||String(err);db.disabled=false;db.textContent='สร้างเป็น Claude Docs'}
   };
 }
 
@@ -1854,6 +1865,82 @@ function planForm(o){
 $('#pchipGo').addEventListener('click',planGo);
 $('#pchipX').addEventListener('click',()=>{store.set(akey(),null);state.tracked=null;updatePlanChip();toast('ปิดแผนแล้ว (ยังอยู่ในรายการแผน)')});
 $('#pchipTxt').addEventListener('click',()=>planDialog());
+
+
+// ===================== บันทึกไฟล์ + สร้างไฟล์ Word (.docx) ในเครื่อง =====================
+// บนหน้า claude.ai ใช้ความสามารถ downloads (ผู้ใช้กดยืนยัน) ที่อื่น (Apps Script / เว็บ) ใช้ลิงก์ดาวน์โหลดปกติ
+async function saveFile(filename,data,mime){
+  const dl=HAS_CLAUDE?await window.claude.use('downloads').catch(()=>null):null;
+  if(dl){
+    try{ await dl.save({filename,data}); return 'saved'; }
+    catch(e){
+      const c=e&&e.code;
+      if(c==='declined') throw new Error('ยกเลิกการบันทึกไฟล์แล้ว');
+      if(c==='rate_limited') throw new Error('มีหน้าต่างบันทึกไฟล์เปิดค้างอยู่ รอสักครู่แล้วกดใหม่');
+      if(c==='too_large') throw new Error('ไฟล์ใหญ่เกินไป');
+      if(c==='rejected_extension'||c==='extension_not_enabled') throw new Error('หน้านี้บันทึกไฟล์ชนิดนี้ไม่ได้ ใช้ปุ่มคัดลอกแทน');
+      // unavailable/อื่นๆ → ลองวิธีปกติด้านล่าง
+    }
+  }
+  const blob=data instanceof Blob?data:new Blob([data],{type:mime||'application/octet-stream'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),8000);
+  return 'started';
+}
+// ZIP แบบไม่บีบอัด (store) พร้อม CRC32 — พอสำหรับไฟล์ .docx
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],central=[];let off=0;
+  const u16=v=>[v&255,(v>>>8)&255],u32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  for(const f of files){
+    const name=enc.encode(f.name),data=typeof f.data==='string'?enc.encode(f.data):f.data,crc=crc32(data);
+    const lh=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)]);
+    parts.push(lh,name,data);
+    central.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),name);
+    off+=lh.length+name.length+data.length;
+  }
+  const csize=central.reduce((a,b)=>a+b.length,0);
+  const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(csize),...u32(off),...u16(0)]);
+  const all=[...parts,...central,end],out=new Uint8Array(all.reduce((a,b)=>a+b.length,0));let p=0;for(const x of all){out.set(x,p);p+=x.length}
+  return out;
+}
+// แปลง Markdown อย่างง่ายของรายงาน → document.xml
+function mdToDocx(title,md){
+  const X=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const clean=t=>String(t).replace(/\\([|*_#`\\])/g,'$1');
+  const run=(t,b)=>{ // รองรับ **ตัวหนา** ในบรรทัด
+    return clean(t).split(/(\*\*[^*]+\*\*)/).filter(Boolean).map(seg=>{const bold=b||/^\*\*.*\*\*$/.test(seg);const tx=seg.replace(/^\*\*|\*\*$/g,'');
+      return `<w:r><w:rPr>${bold?'<w:b/><w:bCs/>':''}</w:rPr><w:t xml:space="preserve">${X(tx)}</w:t></w:r>`}).join('')};
+  const para=(t,o={})=>`<w:p><w:pPr>${o.jc?`<w:jc w:val="${o.jc}"/>`:''}${o.ind?`<w:ind w:left="${o.ind}" w:hanging="${o.hang||0}"/>`:''}${o.first?'<w:ind w:firstLine="720"/>':''}<w:spacing w:after="${o.after??60}" w:line="240" w:lineRule="auto"/></w:pPr>${run(t,o.b)}</w:p>`;
+  const tbl=rows=>{const bd='<w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="808080"/>`).join('')+'</w:tblBorders>';
+    return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${bd}<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>`+
+      rows.map((r,i)=>'<w:tr>'+r.map(c=>`<w:tc><w:tcPr>${i===0?'<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>':''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${run(c,i===0)}</w:p></w:tc>`).join('')+'</w:tr>').join('')+'</w:tbl>'+para('',{after:0})};
+  const out=[para(title,{jc:'center',b:true,after:200})];
+  const lines=String(md).split('\n');let tb=null;
+  const flush=()=>{if(tb){out.push(tbl(tb.filter(r=>!r.every(c=>/^-+$/.test(c.trim())))));tb=null}};
+  let signing=false;
+  for(const ln of lines){
+    if(/^\|/.test(ln)){(tb=tb||[]).push(ln.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim()));continue}
+    flush();
+    const t=ln.replace(/\s+$/,'');
+    if(!t){continue}
+    if(/^จึงเรียนมา/.test(t)){out.push(para(t,{first:true,after:240}));signing=true;continue}
+    if(signing){out.push(para(t,{jc:'right',after:0}));continue}
+    if(/^## /.test(t)){out.push(para(t.slice(3),{b:true,after:60}));continue}
+    if(/^- /.test(t)){out.push(para('• '+t.slice(2),{ind:720,hang:360}));continue}
+    if(/^\d+\. /.test(t)){out.push(para(t,{ind:720,hang:360}));continue}
+    if(/^ข้าพเจ้า/.test(t)){out.push(para(t,{first:true}));continue}
+    out.push(para(t));
+  }
+  flush();
+  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${out.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1134" w:bottom="1134" w:left="1701" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="TH Sarabun New" w:hAnsi="TH Sarabun New" w:eastAsia="TH Sarabun New" w:cs="TH Sarabun New"/><w:sz w:val="32"/><w:szCs w:val="32"/><w:lang w:val="th-TH" w:eastAsia="en-US" w:bidi="th-TH"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
+  const ct=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`;
+  const rels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+  const drels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  return zipStore([{name:'[Content_Types].xml',data:ct},{name:'_rels/.rels',data:rels},{name:'word/document.xml',data:doc},{name:'word/_rels/document.xml.rels',data:drels},{name:'word/styles.xml',data:styles}]);
+}
 
 // ===================== เริ่มเกม =====================
 async function loadData(keepPos){
