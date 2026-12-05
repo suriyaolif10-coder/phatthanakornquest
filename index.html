@@ -117,6 +117,13 @@ td .go{padding:3px 8px;font-size:12px}
 .ychips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .ybtn{border:2px solid var(--yc);background:#fff;color:var(--yc);border-radius:999px;padding:3px 12px;font-size:14px;font-weight:500}
 .ybtn[aria-pressed="true"]{background:var(--yc);color:#fff}
+.pchip{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:6px;max-width:calc(100% - 210px);min-width:0;box-sizing:border-box;background:#3f7cac;color:#fff;border:2px solid #fff;border-radius:999px;padding:4px 5px 4px 12px;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.pchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pchip button{flex:none;border:0;border-radius:999px;font:inherit;font-size:13px;padding:4px 10px;background:#fff;color:#24321f}
+#pchipX{padding:4px 8px}
+@media (max-width:520px){.pchip{max-width:calc(100% - 24px);bottom:calc(178px + env(safe-area-inset-bottom,0px))}.fchip{bottom:calc(222px + env(safe-area-inset-bottom,0px))}}
+@media (orientation:landscape) and (max-height:540px){.pchip{bottom:calc(54px + env(safe-area-inset-bottom,0px))}}
+.plan-li .t small.why{color:#b3261e}
 .fchip{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(190px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;max-width:calc(100% - 40px);box-sizing:border-box;background:rgba(36,50,31,.9);color:#fff;border-radius:999px;padding:5px 6px 5px 14px;font-size:13px}
 .fchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .fchip button{flex:none;border:0;background:#fff;color:var(--ink);border-radius:50%;width:26px;height:26px;font-size:14px;padding:0}
@@ -202,6 +209,7 @@ td .go{padding:3px 8px;font-size:12px}
       <button class="ibtn" id="zAll" aria-label="ดูทั้งอำเภอ">ทั้ง<br>แผนที่</button>
   </nav>
   <div class="demo" id="demoTag" hidden>ข้อมูลตัวอย่าง</div>
+  <div class="pchip" id="pchip" hidden><span id="pchipTxt"></span><button id="pchipGo">ไปต่อ</button><button id="pchipX" aria-label="ปิดแผน">✕</button></div>
   <div class="fchip" id="fchip" hidden><span id="fchipTxt"></span><button id="fchipX" aria-label="ล้างตัวกรองแผนที่">✕</button></div>
   <div class="joy" id="joy" aria-hidden="true" hidden><div class="knob" id="knob"></div></div>
   <button class="act" id="act" data-on="0">สำรวจ</button>
@@ -423,8 +431,8 @@ function buildWorld(){
   }
   for(let k=0;k<W*H/9000;k++) decor.push({x:R()*W,y:R()*H,t:R()<.7?0:1,c:['#f6d55c','#ffffff','#f28aa6'][k%3]});
   npcs=[
-    {id:'boss',x:hub.x-90,y:hub.y+40,name:'พัฒนาการอำเภอ',hat:'#b09a62',shirt:'#c9b37e',officer:true},
-    {id:'board',x:hub.x+95,y:hub.y+20,name:'กระดานเควส'},
+    {id:'boss',x:hub.x-90,y:hub.y+40,name:'รายงานผล',hat:'#b09a62',shirt:'#c9b37e',officer:true},
+    {id:'board',x:hub.x+95,y:hub.y+20,name:'สร้างแผนลงติดตาม'},
     ...clusters.map(c=>({id:'sign',x:c.x,y:c.y,name:'ต.'+c.name,cl:c}))
   ];
   player.x=hub.x;player.y=hub.y+150;
@@ -467,6 +475,7 @@ function nearest(){
   let best=null,bd=90;
   for(const h of houses){if(Math.abs(h.x-player.x)>120)continue;const d=Math.hypot(player.x-h.x,player.y-(h.y+28));if(d<bd){bd=d;best={type:'house',h}}}
   for(const n of npcs){const d=Math.hypot(player.x-n.x,player.y-n.y);if(d<bd){bd=d;best={type:n.id,n}}}
+  if(hub){const d=Math.hypot(player.x-hub.x,player.y-(hub.y-30));if(d<Math.min(bd,70)){bd=d;best={type:'office'}}}
   return best;
 }
 function warpTo(x,y){walk=null;player.x=x;player.y=y;let k=0;while(blocked(player.x,player.y)&&k++<40)player.y+=15;camC.x=player.x;camC.y=player.y;setCamMode('follow')}
@@ -546,6 +555,11 @@ function drawHouse(h,t){
   ctx.beginPath();ctx.arc(0,0,13,0,7);ctx.fill();ctx.stroke();
   ctx.fillStyle=vis?'#3d9a5b':'#fff';ctx.font='600 16px Mitr, sans-serif';ctx.textAlign='center';ctx.fillText(paid?'★':vis?'✓':'!',0,6);
   ctx.restore();
+  const pi=planIndex(c.key);
+  if(pi>=0){const done=planItemDone(c.key),bx=x-44,by2=y-58;
+    ctx.save();ctx.translate(bx,by2);ctx.scale(mk,mk);
+    ctx.fillStyle=done?'#3d9a5b':'#3f7cac';ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,0,12,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#fff';ctx.font='600 13px Mitr, sans-serif';ctx.textAlign='center';ctx.fillText(done?'✓':String(pi+1),0,5);ctx.restore();}
   if(state.tracked===c.key){ctx.strokeStyle='#4fa3e0';ctx.lineWidth=4;ctx.setLineDash([8,6]);ctx.beginPath();ctx.ellipse(x,y+20,72,24,0,0,7);ctx.stroke();ctx.setLineDash([])}
   ctx.globalAlpha=1;
 }
@@ -579,6 +593,9 @@ function drawOffice(){
   ctx.fillStyle='#8a5a32';ctx.fillRect(x-16,y-45,32,50);
   ctx.fillStyle='#e9d9a6';ctx.strokeStyle='#5b4630';ctx.beginPath();ctx.roundRect(x-105,y-122,210,26,6);ctx.fill();ctx.stroke();
   ctx.fillStyle='#5b4630';ctx.font='500 14px Mitr, sans-serif';ctx.textAlign='center';ctx.fillText('สำนักงานพัฒนาชุมชนอำเภอ',x,y-104);
+  // ป้ายหน้าประตู: เข้าอาคารเพื่อค้นหากลุ่ม
+  ctx.fillStyle='#3f7cac';ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.beginPath();ctx.roundRect(x-52,y-80,104,26,8);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='600 14px Mitr, sans-serif';ctx.fillText('🔍 ค้นหากลุ่ม',x,y-62);
 }
 function render(t){
   const cw=VW/Z, ch=VH/Z;
@@ -717,7 +734,7 @@ function loop(ts){
       player.walking=!!walk;
     }
     const n=nearest(), btn=$('#act');
-    const txt=!n?'สำรวจ':n.type==='house'?(n.h.c.st.key==='paid'?'ดูกลุ่ม':'ทำเควส'):n.type==='boss'?'คุย':n.type==='sign'?'ข้อมูลตำบล':'เปิดกระดาน';
+    const txt=!n?'สำรวจ':n.type==='house'?(n.h.c.st.key==='paid'?'ดูกลุ่ม':'ทำเควส'):n.type==='boss'?'รายงานผล':n.type==='office'?'ค้นหากลุ่ม':n.type==='board'?'สร้างแผน':n.type==='sign'?'ข้อมูลตำบล':'เปิดกระดาน';
     if(btn.textContent!==txt) btn.textContent=txt; btn.dataset.on=n?'1':'0';
   }
   if(camMode==='follow'){const k=Math.min(1,dt*7);camC.x+=(player.x-camC.x)*k;camC.y+=(player.y-camC.y)*k}
@@ -738,6 +755,7 @@ function rank(lv){return RANKS[Math.min(RANKS.length-1,Math.floor((lv-1)/2))]}
 function lvl(exp){const lv=Math.floor(Math.sqrt(exp/40))+1,a=(lv-1)**2*40,b=lv**2*40;return{lv,cur:exp-a,need:b-a}}
 let toastT; function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2800)}
 function updateHud(){
+  updatePlanChip();
   const L=lvl(myExp());
   $('#meName').textContent=state.player; $('#ava').textContent=state.player.trim().charAt(0)||'?';
   $('#meLv').textContent=rank(L.lv)+' · Lv'+L.lv;
@@ -762,9 +780,10 @@ function doAction(){
   const n=nearest();
   if(!n){toast('เดินไปใกล้บ้านที่มีเครื่องหมาย ! หรือป้ายตำบล');return}
   if(n.type==='house') questDialog(n.h.c);
-  else if(n.type==='boss') bossDialog();
+  else if(n.type==='boss') reportDialog();
   else if(n.type==='sign') tambonDialog(n.n.cl);
-  else boardDialog();
+  else if(n.type==='office') boardDialog();
+  else planDialog();
 }
 $('#act').addEventListener('click',doAction);
 $('#btnList').addEventListener('click',()=>boardDialog());
@@ -816,7 +835,8 @@ function tapAt(sx,sy){
   if(hit){ walkTo(hit.x,hit.y+45,()=>peekDialog(hit.c)); return; }
   let np=null;
   for(const n of npcs) if(Math.abs(wx-n.x)<45&&wy>n.y-100&&wy<n.y+25) np=n;
-  if(np){ walkTo(np.x,np.y+50,()=>np.id==='boss'?bossDialog():np.id==='board'?boardDialog():tambonDialog(np.cl)); return; }
+  if(np){ walkTo(np.x,np.y+50,()=>np.id==='boss'?reportDialog():np.id==='board'?planDialog():tambonDialog(np.cl)); return; }
+  if(hub&&Math.abs(wx-hub.x)<150&&wy>hub.y-215&&wy<hub.y-40){ walkTo(hub.x,hub.y-30,()=>boardDialog()); return; } // อาคารสำนักงาน = ค้นหากลุ่ม
   walkTo(wx,wy,null);
 }
 function peekDialog(c){
@@ -1017,6 +1037,7 @@ function questDialog(c){
       journal.add(jr);
       state.log.push(entry);
       if(state.tracked===c.key&&RESULTS[pick].visit) state.tracked=null;
+      if(RESULTS[pick].visit&&planIndex(c.key)>=0) setTimeout(planAdvance,900);
       const h=houses.find(h=>h.c===c);
       floats.push({text:'+'+RESULTS[pick].exp+' EXP',x:h.x,y:h.y-125,life:1.6,color:'#4fa3e0'});
       if(amount) floats.push({text:'+'+baht(amount),x:h.x,y:h.y-95,life:1.8,color:'#3d9a5b'});
@@ -1711,6 +1732,128 @@ function reportDialog(mk,f0,sc){
     catch(err){$('#rpErr').textContent=err.message||String(err);db.disabled=false;db.textContent='สร้างเป็นเอกสาร'}
   };
 }
+
+
+// ===================== แผนลงติดตามกลุ่ม (ป้ายหน้าสำนักงาน) =====================
+const pkey=()=>'vq-plans'+(state.ss.id?':'+state.ss.id:'');
+const akey=()=>'vq-plan-active'+(state.ss.id?':'+state.ss.id:'');
+const plans={all(){return store.get(pkey())||[]},save(a){store.set(pkey(),a)}};
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const localDay=ts=>ymd(new Date(ts));
+function activePlan(){const id=store.get(akey());return id?plans.all().find(p=>p.id===id)||null:null}
+function planIndex(key){const p=activePlan();return p?p.keys.indexOf(key):-1}
+function planItemDone(key,p){p=p||activePlan();return !!p&&state.log.some(e=>e.key===key&&RESULTS[e.result]&&RESULTS[e.result].visit&&localDay(e.ts)>=p.date)}
+function planNext(p){p=p||activePlan();return p?p.keys.find(k=>!planItemDone(k,p)&&state.contracts.some(c=>c.key===k)):null}
+function updatePlanChip(){
+  const el=$('#pchip'); if(!el) return; const p=activePlan();
+  if(!p||!state.running){el.hidden=true;return}
+  const done=p.keys.filter(k=>planItemDone(k,p)).length, nk=planNext(p), nc=nk&&state.contracts.find(c=>c.key===nk);
+  $('#pchipTxt').textContent='แผน '+thShort(p.date)+' · '+done+'/'+p.keys.length+(nc?' · ถัดไป '+trunc(nc.project,14):' · ครบแล้ว 🎉');
+  $('#pchipGo').hidden=!nc; el.hidden=false;
+}
+function planGo(){
+  const k=planNext(); if(!k){toast('ไปครบทุกกลุ่มในแผนแล้ว');return}
+  const h=houses.find(h=>h.c.key===k); if(!h){toast('กลุ่มถัดไปไม่อยู่บนแผนที่ (อาจปิดโครงการแล้ว)');return}
+  state.tracked=k; walkTo(h.x,h.y+45,()=>peekDialog(h.c));
+}
+function planAdvance(){
+  updatePlanChip(); const p=activePlan(); if(!p) return;
+  const k=planNext(p); const done=p.keys.filter(x=>planItemDone(x,p)).length;
+  if(k){state.tracked=k;toast('ตามแผน '+done+'/'+p.keys.length+' · กด "ไปต่อ" เพื่อไปกลุ่มถัดไป')} else toast('ลงพื้นที่ครบตามแผนแล้ว 🎉');
+}
+function lastAppt(key){const a=state.log.filter(e=>e.key===key&&e.result==='appt'&&e.appt).sort((x,y)=>String(y.ts).localeCompare(String(x.ts)))[0];return a?a.appt:''}
+function planReasons(c,date){
+  const r=[]; const ap=lastAppt(c.key);
+  if(ap&&ap===date) r.push({w:0,t:'นัดชำระวันนี้'});
+  else if(ap&&ap<date&&!state.log.some(e=>e.key===c.key&&e.result==='paid'&&localDay(e.ts)>=ap)) r.push({w:0.5,t:'เลยวันนัด '+thShort(ap)});
+  if(c.st.key==='d2') r.push({w:1,t:'ทวงถามครั้งที่ 2'});
+  else if(c.st.key==='d1') r.push({w:2,t:'ทวงถามครั้งที่ 1'});
+  else if(c.st.key==='late') r.push({w:2,t:'ค้างชำระ'});
+  else if(c.st.key==='rs') r.push({w:3,t:'ปรับโครงสร้างหนี้'});
+  if(!visitedThisMonth(c)) r.push({w:4,t:'ยังไม่เยี่ยมเดือนนี้'});
+  return r;
+}
+function planCandidates(o){
+  return state.contracts.filter(c=>needsVisit(c)&&(!o.tb||c.tambon===o.tb)&&(o.incVisited||!visitedThisMonth(c)||lastAppt(c.key)===o.date))
+    .map(c=>{const r=planReasons(c,o.date);return {c,r,score:(r.length?Math.min(...r.map(x=>x.w)):9)+(visitedThisMonth(c)?5:0)}})
+    .sort((a,b)=>a.score-b.score||b.c.loan-a.c.loan);
+}
+// เรียงเส้นทาง: เริ่มจากสำนักงาน ไปกลุ่มที่ใกล้ที่สุดทีละกลุ่ม
+function routeOrder(keys){
+  const pts=keys.map(k=>({k,h:houses.find(h=>h.c.key===k)}));
+  const out=[];let cx=hub?hub.x:0,cy=hub?hub.y:0;const rest=pts.filter(p=>p.h),miss=pts.filter(p=>!p.h).map(p=>p.k);
+  while(rest.length){let bi=0,bd=1e18;rest.forEach((p,i)=>{const d=(p.h.x-cx)**2+(p.h.y-cy)**2;if(d<bd){bd=d;bi=i}});const p=rest.splice(bi,1)[0];out.push(p.k);cx=p.h.x;cy=p.h.y}
+  return out.concat(miss);
+}
+function planText(p){
+  const L=['แผนลงพื้นที่ติดตามหนี้กองทุนพัฒนาบทบาทสตรี','วันที่ '+thDate(new Date(p.date))+(p.tb?' · ต.'+p.tb:'')+(AREA?' · '+AREA:''),'ผู้ลงพื้นที่: '+(p.by||state.player),''];
+  p.keys.forEach((k,i)=>{const c=state.all.find(x=>x.key===k);if(!c)return;const r=planReasons(c,p.date).map(x=>x.t).join(', ');
+    L.push((i+1)+'. '+c.project+' ม.'+(c.moo||'-')+' ต.'+c.tambon+' · สัญญา '+c.contract+(r?' · '+r:'')+(planItemDone(k,p)?' ✓':''))});
+  if(p.note) L.push('','หมายเหตุ: '+p.note);
+  return L.join('\n');
+}
+function copyText(txt,anchor){
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=txt;ta.style.cssText='width:100%;min-height:140px;margin-top:8px';if(anchor)anchor.after(ta);else $('#modalBody').appendChild(ta);ta.focus();ta.select();toast('คัดลอกอัตโนมัติไม่ได้ เลือกข้อความแล้วกดคัดลอกเอง')};
+  try{navigator.clipboard.writeText(txt).then(()=>toast('คัดลอกแล้ว วางในไลน์ได้เลย'),fallback)}catch(e){fallback()}
+}
+function planDialog(){
+  const list=plans.all().sort((a,b)=>b.date.localeCompare(a.date));
+  const act=store.get(akey());
+  openModal(`<h2>แผนลงติดตามกลุ่ม</h2>
+    <p class="sub">วางแผนว่าวันไหนจะไปกลุ่มไหน เกมเลือกกลุ่มที่ด่วนให้ และเรียงลำดับตามเส้นทางที่ใกล้ที่สุดจากสำนักงาน</p>
+    <div class="row" style="margin-top:4px"><button class="btn pri" id="plNew">＋ สร้างแผนใหม่</button></div>
+    <h3>แผนที่มีอยู่</h3>
+    <div class="list">${list.map(p=>{const done=p.keys.filter(k=>planItemDone(k,p)).length;
+      return `<div class="li"><div class="t">${thDate(new Date(p.date))}${p.id===act?' <span class="chip" style="background:#3f7cac">ใช้อยู่</span>':''}
+        <small>${p.tb?'ต.'+esc(p.tb)+' · ':''}${p.keys.length} กลุ่ม · ไปแล้ว ${done}/${p.keys.length}</small></div>
+        ${p.id===act?'':`<button class="go" data-pluse="${p.id}">ใช้แผนนี้</button>`}<button class="go alt" data-plcopy="${p.id}">คัดลอก</button><button class="hdel" data-pldel="${p.id}">ลบ</button></div>`}).join('')||'<p class="sub">ยังไม่มีแผน กด "สร้างแผนใหม่"</p>'}</div>
+    <p class="note">แผนเก็บไว้ในเครื่องนี้ (แยกตามชีต) · ระหว่างใช้แผน บ้านในแผนจะมีเลขลำดับสีน้ำเงิน และมีแถบ "ไปต่อ" ด้านล่างจอ</p>
+    <div class="row"><button class="btn" data-close>ปิด</button></div>`);
+  const b=$('#modalBody');
+  $('#plNew').onclick=()=>planForm();
+  b.querySelectorAll('[data-pluse]').forEach(x=>x.onclick=()=>{store.set(akey(),x.dataset.pluse);closeModal();updatePlanChip();planAdvance()});
+  b.querySelectorAll('[data-plcopy]').forEach(x=>x.onclick=()=>{const p=plans.all().find(q=>q.id===x.dataset.plcopy);if(p)copyText(planText(p),x.closest('.li'))});
+  b.querySelectorAll('[data-pldel]').forEach(x=>x.onclick=()=>{
+    if(x.dataset.armed!=='1'){x.dataset.armed='1';x.textContent='ยืนยันลบ?';return}
+    plans.save(plans.all().filter(p=>p.id!==x.dataset.pldel)); if(store.get(akey())===x.dataset.pldel) store.set(akey(),null);
+    updatePlanChip(); planDialog();
+  });
+}
+function planForm(o){
+  o=o||{date:ymd(new Date()),tb:'',n:8,incVisited:false,note:''};
+  const cands=planCandidates(o).slice(0,40);
+  const picked=new Set(o.picked||cands.slice(0,o.n).map(x=>x.c.key));
+  openModal(`<h2>สร้างแผนลงติดตาม</h2>
+    <div class="rptf">
+      <div><label class="f" for="pfDate">วันที่ลงพื้นที่</label><input id="pfDate" type="date" value="${o.date}"></div>
+      <div><label class="f" for="pfTb">ตำบล</label><select id="pfTb"><option value="">ทุกตำบล</option>${clusters.map(c=>`<option ${o.tb===c.name?'selected':''} value="${esc(c.name)}">ต.${esc(c.name)}</option>`).join('')}</select></div>
+      <div><label class="f" for="pfN">จำนวนกลุ่ม (เลือกให้อัตโนมัติ)</label><select id="pfN">${[3,5,8,10,15,20].map(n=>`<option ${n===o.n?'selected':''}>${n}</option>`).join('')}</select></div>
+      <div><label class="f" for="pfNote">หมายเหตุ</label><input id="pfNote" maxlength="120" placeholder="เช่น ไปกับประธานกองทุน" value="${esc(o.note)}"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="pfInc" ${o.incVisited?'checked':''}> รวมกลุ่มที่เยี่ยมแล้วเดือนนี้</label>
+    <p class="sub" style="margin:4px 0">เลือกแล้ว <b id="pfCount">${picked.size}</b> กลุ่ม · เรียงจากด่วนที่สุด ติ๊กเพิ่มหรือเอาออกได้</p>
+    <div class="list">${cands.map(({c,r})=>`<label class="li plan-li"><input type="checkbox" data-pk="${esc(c.key)}" ${picked.has(c.key)?'checked':''} style="width:auto">
+      <div class="t">${esc(trunc(c.project,24))} ${chip(c.st)}<small>ต.${esc(c.tambon)} ม.${esc(c.moo||'-')} · ${esc(c.contract)} · ${baht(c.loan)}</small><small class="why">${esc(r.map(x=>x.t).join(' · '))}</small></div></label>`).join('')||'<p class="sub">ไม่มีกลุ่มที่ต้องติดตามตามเงื่อนไขนี้</p>'}</div>
+    <div class="err" id="pfErr"></div>
+    <div class="row"><button class="btn" id="pfBack">กลับ</button><button class="btn pri" id="pfSave">บันทึกและเริ่มใช้แผน</button></div>`);
+  const b=$('#modalBody');
+  const read=()=>({date:$('#pfDate').value||ymd(new Date()),tb:$('#pfTb').value,n:+$('#pfN').value,incVisited:$('#pfInc').checked,note:$('#pfNote').value.trim()});
+  const sel=()=>[...b.querySelectorAll('[data-pk]:checked')].map(x=>x.dataset.pk);
+  const re=()=>planForm(read());
+  $('#pfDate').onchange=re;$('#pfTb').onchange=re;$('#pfN').onchange=re;$('#pfInc').onchange=re;
+  b.querySelectorAll('[data-pk]').forEach(x=>x.onchange=()=>{$('#pfCount').textContent=sel().length});
+  $('#pfBack').onclick=()=>planDialog();
+  $('#pfSave').onclick=()=>{
+    const keys=sel(); if(!keys.length){$('#pfErr').textContent='เลือกอย่างน้อย 1 กลุ่ม';return}
+    const f=read(); const p={id:'pl'+Date.now().toString(36),date:f.date,tb:f.tb,note:f.note,by:state.player,keys:routeOrder(keys),ts:Date.now()};
+    plans.save([p,...plans.all()]); store.set(akey(),p.id);
+    closeModal(); updatePlanChip(); state.tracked=planNext(p); setZoom(Math.max(zMin(),.3));
+    toast('บันทึกแผนแล้ว '+p.keys.length+' กลุ่ม · บ้านในแผนมีเลขลำดับ กด "ไปต่อ" เพื่อเริ่ม');
+  };
+}
+$('#pchipGo').addEventListener('click',planGo);
+$('#pchipX').addEventListener('click',()=>{store.set(akey(),null);state.tracked=null;updatePlanChip();toast('ปิดแผนแล้ว (ยังอยู่ในรายการแผน)')});
+$('#pchipTxt').addEventListener('click',()=>planDialog());
 
 // ===================== เริ่มเกม =====================
 async function loadData(keepPos){
