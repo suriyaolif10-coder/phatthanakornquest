@@ -243,7 +243,7 @@ td .go{padding:3px 8px;font-size:12px}
 // ===================== กติกา =====================
 // สถานะการชำระหนี้จากชีต → ความเร่งด่วนของเควส (ตรวจตามลำดับ)
 const STATUS=[
-  {key:'paid', test:s=>s.includes('ครบ'),                        label:'ชำระครบ',          color:'#3d9a5b', pr:9},
+  {key:'paid', test:s=>s.includes('ครบ')&&!s.includes('ค้าง'), label:'ชำระครบ',          color:'#3d9a5b', pr:9},
   {key:'law',  test:s=>s.includes('คดี'),                        label:'ดำเนินคดี',          color:'#7a2a4a', pr:1},
   {key:'d2',   test:s=>s.includes('ทวงถาม')&&/2|สอง/.test(s),     label:'ทวงถามครั้งที่ 2',  color:'#d93b3b', pr:1},
   {key:'d1',   test:s=>s.includes('ทวงถาม'),                     label:'ทวงถามครั้งที่ 1',  color:'#ee7a2a', pr:2},
@@ -1429,20 +1429,24 @@ async function importFile(file){
   catch(e){ throw new Error('อ่านไฟล์นี้ไม่ได้ ใช้ไฟล์ .xlsx หรือ .csv') }
   const rows=[], sheets=new Set();
   const base=file.name.replace(/\.(xlsx|xls|csv)$/i,'');
+  let area=null; // หา "อำเภอX จังหวัดY" จากหัวแบบรับรอง/หัวรายงานในไฟล์ ใช้เติมที่อยู่เมื่อไฟล์มีแค่คอลัมน์ตำบล
+  for(const name of wb.SheetNames){ for(const r of XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:false,defval:''}).slice(0,8)) for(const c of r){
+    const m=String(c).match(/อำเภอ\s*([^\s]+)\s+จังหวัด\s*([^\s]+)/); if(m&&!area) area={amp:m[1],prov:m[2]} } }
   for(const name of wb.SheetNames){
     const ws=wb.Sheets[name];
     const txt=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
     const raw=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
     const nm=String(name).trim(), yearTab=/^ปี\s*\d+/.test(nm)?nm:(isCsv&&/ปี\s*\d+/.test(base)?base.match(/ปี\s*\d+/)[0]:'');
-    tableToRows(txt,raw,yearTab,rows,sheets,false);
+    tableToRows(txt,raw,yearTab,rows,sheets,false,area);
   }
   if(!rows.length) throw new Error('ไม่พบข้อมูลในไฟล์ ต้องมีหัวตาราง "เลขที่สัญญา" และคอลัมน์ A–J เรียงแบบเดียวกับชีตเดิม');
   return saveDataset(base,rows,sheets);
 }
 // แปลงตาราง 2 มิติ (แถวหัวตารางมีคำว่า "เลขที่สัญญา") เป็นแถวข้อมูล 10 คอลัมน์
-function tableToRows(txt,raw,yearTab,rows,sheets,allowNoHeader){
+function tableToRows(txt,raw,yearTab,rows,sheets,allowNoHeader,area){
   let h=txt.findIndex(r=>r.some(c=>String(c).includes('เลขที่สัญญา')));
   if(h<0){ if(!allowNoHeader) return; h=-1; }
+  if(h>=0&&txt[h].findIndex(c=>String(c).includes('เลขที่สัญญา'))!==3) return mappedToRows(txt,raw,h,yearTab,rows,sheets,area);
   if(yearTab&&h>=0) sheets.add(yearTab);
   for(let i=h+1;i<txt.length;i++){
     const v=[];for(let j=0;j<11;j++){let x=txt[i][j];const rv=raw&&raw[i]&&raw[i][j];
@@ -1451,6 +1455,37 @@ function tableToRows(txt,raw,yearTab,rows,sheets,allowNoHeader){
     if(!v[3]&&!v[4]) continue;
     if(String(v[3]).includes('เลขที่สัญญา')) continue; // หัวตารางซ้ำ (วางหลายแท็บต่อกัน)
     let tab=yearTab; if(!tab){const y=v[2].replace(/\D/g,'');tab=y?'ปี '+y.slice(-2):'ปี ไม่ระบุ'}
+    sheets.add(tab); rows.push({sheet:tab,v});
+  }
+}
+// ไฟล์ที่คอลัมน์ไม่ได้เรียงแบบแท็บปี (เช่น แท็บ "รายสัญญา": ที่ | เลขที่สัญญา | ชื่อโครงการ | ผู้เสนอ | ตำบล | ปีที่อนุมัติ | ...)
+// อ่านตามชื่อหัวคอลัมน์ แล้วแปลงเป็นแถว A–K แบบเดียวกับแท็บปี
+const TH_MON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function parseThDate(x){const m=String(x||'').match(/(\d{1,2})\s*([ก-๙.]+)\s*(\d{4})/);if(!m)return null;const mo=TH_MON.indexOf(m[2].replace(/\s/g,''));
+  if(mo<0)return null;let y=+m[3];if(y>2400)y-=543;return new Date(y,mo,+m[1])}
+function mappedToRows(txt,raw,h,yearTab,rows,sheets,area){
+  const H=txt[h].map(c=>String(c).replace(/\s+/g,' ').trim());
+  const col=(...re)=>{for(const r of re){const i=H.findIndex(x=>r.test(x));if(i>=0)return i}return -1};
+  const C={prov:col(/^จังหวัด/),amp:col(/^อำเภอ/),year:col(/^ปี(ที่อนุมัติ|งบ)/,/^ปี/),no:col(/เลขที่สัญญา/),name:col(/ชื่อโครงการ/),who:col(/ผู้เสนอ/),
+    place:col(/สถานที่/),tb:col(/^ตำบล/),loan:col(/เงินกู้/,/เงินที่อนุมัติ/),pay:col(/สถานะการชำระ/),proj:col(/สถานะโครงการ/),bal:col(/หนี้คงเหลือ/),
+    law:col(/การดำเนินคดี/,/ดำเนินคดี/),end:col(/วันสิ้นสุด/)};
+  const am=(H[C.bal]||'').match(/(\d{1,2}\s*[ก-๙.]+\s*\d{4})/), asof=parseThDate(am&&am[1])||new Date();
+  const g=(i,k)=>{if(k<0)return '';const rv=raw&&raw[i]&&raw[i][k];const x=(k===C.no||k===C.year)&&typeof rv==='number'?String(Math.round(rv)):txt[i][k];return String(x==null?'':x).replace(/\s+/g,' ').trim()};
+  const num=x=>{const n=parseFloat(String(x).replace(/,/g,''));return isNaN(n)?null:n};
+  for(let i=h+1;i<txt.length;i++){
+    const no=g(i,C.no),nm=g(i,C.name); if(!no&&!nm) continue; if(no.includes('เลขที่สัญญา')) continue;
+    const amp=g(i,C.amp)||(area&&area.amp)||'', prov=g(i,C.prov)||(area&&area.prov)||'';
+    let year=g(i,C.year).replace(/\D/g,''); if(year.length===2) year='25'+year;
+    const tb=g(i,C.tb).replace(/^ต\.\s*/,'');
+    const place=g(i,C.place)||(tb?'ต.'+tb+(amp?' อ.'+amp:'')+(prov?' จ.'+prov:''):'');
+    const bal=C.bal<0?null:(num(g(i,C.bal))??0), law=g(i,C.law), // ช่องหนี้คงเหลือว่าง = 0
+      end=parseThDate(g(i,C.end));
+    let pay=g(i,C.pay);
+    if(!pay) pay=bal===0?'ชำระครบตามสัญญา':law?'ดำเนินคดี':end&&end<=asof?'ค้างชำระ (ครบกำหนดสัญญาแล้ว)':'รอชำระ'; // ไม่มีคอลัมน์สถานะการชำระ: คิดจากยอดหนี้ การดำเนินคดี และวันสิ้นสุดสัญญา
+    const loan=num(g(i,C.loan));
+    const v=[prov,amp,year,no,nm,g(i,C.who),place,loan==null?g(i,C.loan):loan.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),pay,g(i,C.proj),
+      bal==null?'':bal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})];
+    const tab=yearTab||(year?'ปี '+year.slice(-2):'ปี ไม่ระบุ');
     sheets.add(tab); rows.push({sheet:tab,v});
   }
 }
