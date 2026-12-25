@@ -435,6 +435,7 @@ function buildWorld(){
   }
   for(let k=0;k<W*H/9000;k++) decor.push({x:R()*W,y:R()*H,t:R()<.7?0:1,c:['#f6d55c','#ffffff','#f28aa6'][k%3]});
   npcs=[
+    {id:'boss',x:hub.x-90,y:hub.y+40,name:'รายงานผลผู้บังคับบัญชา',hat:'#b09a62',shirt:'#c9b37e',officer:true},
     {id:'board',x:hub.x+95,y:hub.y+20,name:'สร้างแผนลงติดตาม'},
     ...clusters.map(c=>({id:'sign',x:c.x,y:c.y,name:'ต.'+c.name,cl:c}))
   ];
