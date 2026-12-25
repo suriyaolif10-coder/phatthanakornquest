@@ -1956,6 +1956,7 @@ function certDialog(){
   if(!f.pos) f.pos='พัฒนาการอำเภอ'+d.amp;
   const title='แบบรับรองข้อมูลลูกหนี้ระดับอำเภอ';
   openModal(`<h2>${title}</h2><p class="sub">${esc(d.amp?'อำเภอ'+d.amp:'')}${d.prov?' จังหวัด'+esc(d.prov):''} · นับทุกสัญญาในชีต ${d.tot.n} สัญญา รวมกลุ่มที่ปิดโครงการ</p>
+    ${DEMO&&!isFileId(state.ss.id)?'<p class="err">⚠️ ตอนนี้เป็น<b>ข้อมูลตัวอย่าง</b> ตัวเลขไม่ใช่ของจริง ให้กลับไปหน้าแรก กด "เปลี่ยนชีต / อำเภอ" แล้ววางลิงก์ Google Sheet ของอำเภอก่อน</p>':''}
     ${d.hasBal?'':'<p class="err">ชีตนี้ไม่มีคอลัมน์ K "หนี้คงเหลือ" จึงไม่มียอดหนี้ในแบบรับรอง ให้เพิ่มยอดหนี้คงเหลือในคอลัมน์ K ของแท็บปี</p>'}
     <div class="rptf"><div><label class="f" for="ctAsof">ข้อมูล ณ วันที่</label><input id="ctAsof" value="${esc(f.asof)}"></div>
       <div><label class="f" for="ctName">ชื่อผู้รับรอง</label><input id="ctName" value="${esc(f.name)}" placeholder="เว้นว่างไว้เขียนเองได้"></div>
