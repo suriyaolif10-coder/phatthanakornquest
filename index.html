@@ -292,7 +292,7 @@ function demoRows(cfg){ // ข้อมูลสมมติ โครงสร�
   const st=[['รอชำระ',52],['ทวงถามครั้งที่ 2',26],['ทวงถามครั้งที่ 1',7],['ค้างชำระ',4],['ปรับโครงสร้าง ตามประกาศรอบที่ 1',4],['ชำระครบตามสัญญา',7]];
   const pick=()=>{let r=R()*100;for(const [s,w] of st){if((r-=w)<0)return s}return 'รอชำระ'};
   const rows=[];let n=0;
-  tbs.forEach(([tb,c])=>{for(let i=0;i<c;i++){n++;const y=60+Math.floor(R()*8);const m=1+Math.floor(R()*14);
+  tbs.forEach(([tb,c])=>{for(let i=0;i<c;i++){n++;const y=56+Math.floor(R()*15);const m=1+Math.floor(R()*14);
     rows.push({sheet:'ปี '+y,v:['หนองบัวลำภู',amp,'25'+y,'DEMO-'+String(n).padStart(4,'0'),pj[Math.floor(R()*pj.length)]+(R()<.4?' บ้านตัวอย่าง':''),
       'สมาชิกตัวอย่าง '+n,'ม.'+m+' ต.'+tb+' อ.'+amp+' (ข้อมูลตัวอย่าง)',(Math.round((60+R()*140))*1000).toLocaleString('en-US')+'.00',pick(),R()<.6?'เปิดโครงการ':'ปิดโครงการ']})}});
   rows.forEach(r=>{const loan=parseFloat(r.v[7].replace(/,/g,''))||0, done=/ครบ/.test(r.v[8])||(/ปิด/.test(r.v[9])&&!/เปิด/.test(r.v[9]));
@@ -303,7 +303,7 @@ const api = {
   async load(){
     if(GAS&&!isLocal()){ const r=await gasCall('apiLoad',{ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'โหลดข้อมูลไม่ได้'); return r; }
     const fm=fileMeta(state.ss.id);
-    return {ok:true, ssName:fm?fm.name:(DEMO_SETS[state.ss.id]||DEMO_SETS['']).name, rows:demoStoreRows(), sheets:fm?fm.sheets:['ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get(demoKey('vq2-demo-log'))||[]};
+    return {ok:true, ssName:fm?fm.name:(DEMO_SETS[state.ss.id]||DEMO_SETS['']).name, rows:demoStoreRows(), sheets:fm?fm.sheets:['ปี 56','ปี 57','ปี 58','ปี 59','ปี 60','ปี 61','ปี62','ปี 63','ปี 64','ปี 65','ปี 66','ปี 67','ปี 68','ปี 69','ปี 70'], log:store.get(demoKey('vq2-demo-log'))||[]};
   },
   async saveContract(p){
     if(GAS&&!isLocal()){ const r=await gasCall('apiSaveContract',{...p,ssId:state.ss.id}); if(!r||!r.ok) throw new Error((r&&r.error)||'บันทึกไม่สำเร็จ'); return; }
@@ -1919,7 +1919,10 @@ const isLaw=c=>/คดี/.test(c.proj);
 function lastSep30(){const d=new Date();const y=d.getFullYear()+543-(d.getMonth()<9?1:0);return '30 กันยายน '+y}
 function certData(){
   const all=state.all, hasBal=all.some(c=>c.bal!=null);
-  const ys=[...new Set(all.map(c=>c.year).filter(Boolean))].sort();
+  const ys=[...new Set(all.map(c=>c.year).filter(Boolean))]; // แสดงทุกปี 2556–2570 แม้ปีนั้นไม่มีสัญญา
+  const yMax=Math.max(2570,...ys.map(Number).filter(n=>n>2500&&n<2700));
+  for(let y=2556;y<=yMax;y++) if(!ys.includes(String(y))) ys.push(String(y));
+  ys.sort();
   const sum=(l,f)=>l.reduce((a,c)=>a+(f(c)||0),0);
   const row=(y,l)=>{const bal=sum(l,c=>c.bal),lawBal=sum(l.filter(isLaw),c=>c.bal);
     return {y,n:l.length,loan:sum(l,c=>c.loan),closed:l.filter(isClosed).length,open:l.filter(c=>!isClosed(c)&&!isLaw(c)).length,
@@ -1968,7 +1971,7 @@ function certDialog(){
   $('#ctWord').onclick=async()=>{
     const btn=$('#ctWord');btn.disabled=true;$('#ctErr').textContent='';
     try{
-      const bytes=mdToDocx(title,certMarkdown(d,read()),{landscape:true,tblSz:28,numAlign:true,colW:[1150,1450,1900,1450,1450,2450,1500,2936]});
+      const bytes=mdToDocx(title,certMarkdown(d,read()),{landscape:true,tblSz:26,numAlign:true,colW:[1150,1450,1900,1450,1450,2450,1500,2936]});
       const r=await saveFile((title+' '+(d.amp?'อำเภอ'+d.amp:'')+' '+f.asof).replace(/[\\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim()+'.docx',bytes,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       if(r==='saved') $('#ctErr').innerHTML='<span style="color:#3d9a5b">บันทึกไฟล์ Word แล้ว ดูได้ในโฟลเดอร์ดาวน์โหลด หรือแอปไฟล์ของโทรศัพท์</span>';
       else if(r==='started') $('#ctErr').innerHTML='<span style="color:#3d9a5b">เริ่มดาวน์โหลดแล้ว</span>';
