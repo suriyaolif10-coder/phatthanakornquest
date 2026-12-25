@@ -254,6 +254,7 @@ td .go{padding:3px 8px;font-size:12px}
 const STATUS=[
   {key:'paid', test:s=>s.includes('ครบ')&&!s.includes('ค้าง'), label:'ชำระครบ',          color:'#3d9a5b', pr:9},
   {key:'law',  test:s=>s.includes('คดี'),                        label:'ดำเนินคดี',          color:'#7a2a4a', pr:1},
+  {key:'lawon',test:()=>false,                               label:'กำลังดำเนินคดี',     color:'#0b8f8a', pr:1}, // กำหนดจากสถานะโครงการ (ดู stOf)
   {key:'d2',   test:s=>s.includes('ทวงถาม')&&/2|สอง/.test(s),     label:'ทวงถามครั้งที่ 2',  color:'#d93b3b', pr:1},
   {key:'d1',   test:s=>s.includes('ทวงถาม'),                     label:'ทวงถามครั้งที่ 1',  color:'#ee7a2a', pr:2},
   {key:'late', test:s=>s.includes('ค้าง'),                        label:'ค้างชำระ',          color:'#e8a317', pr:3},
@@ -268,7 +269,7 @@ function drawScales(){ctx.save();ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx
   ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(0,7);ctx.moveTo(-5,8);ctx.lineTo(5,8);ctx.moveTo(-8,-5);ctx.lineTo(8,-5);ctx.stroke();
   for(const x of [-7,7]){ctx.beginPath();ctx.moveTo(x-3.5,2);ctx.lineTo(x,-5);ctx.lineTo(x+3.5,2);ctx.stroke();ctx.beginPath();ctx.arc(x,2,3.8,0,Math.PI);ctx.fill();}
   ctx.restore()}
-function stOf(pay,proj){const st=statusOf(pay);return st&&st.key==='law'&&/ระหว่าง/.test(proj||'')?{...st,label:'กำลังดำเนินคดี',color:'#0b8f8a'}:st}
+function stOf(pay,proj){const st=statusOf(pay);return st&&st.key==='law'&&/ระหว่าง/.test(proj||'')?ST.lawon:st}
 // ผลการลงพื้นที่: EXP และนับว่า "เยี่ยมแล้วเดือนนี้" หรือไม่ (ต้องตรงกับ Code.gs)
 const RESULTS={
   paid:  {label:'รับชำระเงิน',          hint:'ได้รับเงินงวด',             exp:50, visit:true},
@@ -570,7 +571,7 @@ function drawHouse(h,t){
   ctx.fillStyle=paid?'#3d9a5b':vis?'#ffffff':c.st.color;ctx.strokeStyle=vis?'#3d9a5b':'#24321f';ctx.lineWidth=2.5;
   ctx.save();ctx.translate(x,by);ctx.scale(mk,mk);
   ctx.beginPath();ctx.arc(0,0,13,0,7);ctx.fill();ctx.stroke();
-  ctx.fillStyle=vis?'#3d9a5b':'#fff';ctx.font='600 16px Mitr, sans-serif';ctx.textAlign='center';if(!paid&&!vis&&c.st.key==='law') drawScales(); else ctx.fillText(paid?'★':vis?'✓':'!',0,6);
+  ctx.fillStyle=vis?'#3d9a5b':'#fff';ctx.font='600 16px Mitr, sans-serif';ctx.textAlign='center';if(!paid&&!vis&&/^law/.test(c.st.key)) drawScales(); else ctx.fillText(paid?'★':vis?'✓':'!',0,6);
   ctx.restore();
   const pi=planIndex(c.key);
   if(pi>=0){const done=planItemDone(c.key),bx=x-44,by2=y-58;
@@ -882,7 +883,7 @@ function summarize(list){
   return s;
 }
 function statusBar(s){
-  const order=['law','d2','d1','late','rs','wait','paid'];
+  const order=['law','lawon','d2','d1','late','rs','wait','paid'];
   return `<div class="sbar">${order.map(k=>s.by[k]?`<i style="width:${s.by[k]/s.n*100}%;background:${ST[k].color}" title="${ST[k].label} ${s.by[k]}"></i>`:'').join('')}</div>
     <div class="legend">${order.map(k=>`<span style="--c:${ST[k].color}">${ST[k].label} ${s.by[k]}</span>`).join('')}</div>`;
 }
@@ -903,19 +904,19 @@ function summaryDialog(){
     <div class="stats">
       <div class="stat"><b>${s.n}</b><span>สัญญา/กลุ่ม</span></div>
       <div class="stat"><b>${baht(s.loan)}</b><span>เงินกู้รวม</span></div>
-      <div class="stat"><b>${s.by.law+s.by.d2+s.by.d1+s.by.late}</b><span>ค้าง/ทวงถาม/คดี</span></div>
+      <div class="stat"><b>${s.by.law+s.by.lawon+s.by.d2+s.by.d1+s.by.late}</b><span>ค้าง/ทวงถาม/คดี</span></div>
       <div class="stat"><b>${s.visited}/${s.need}</b><span>เยี่ยมแล้วเดือนนี้</span></div>
       <div class="stat"><b>${baht(s.collected)}</b><span>รับชำระเดือนนี้</span></div>
     </div>
     ${statusBar(s)}
     <h3>แยกตามตำบล</h3>
-    <div class="tbl"><table><thead><tr><th>ตำบล</th><th>กลุ่ม</th><th>คดี</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>เงินกู้</th><th>เยี่ยม</th><th></th></tr></thead><tbody>
-    ${per.map(({c,s})=>`<tr><td>${esc(c.name)}</td><td>${s.n}</td><td style="color:${ST.law.color}">${s.by.law}</td><td style="color:${ST.d2.color}">${s.by.d2}</td><td>${s.by.d1+s.by.late}</td><td>${baht(s.loan)}</td><td>${s.visited}/${s.need}</td>
+    <div class="tbl"><table><thead><tr><th>ตำบล</th><th>กลุ่ม</th><th>ดำเนินคดี</th><th>กำลังดำเนินคดี</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>เงินกู้</th><th>เยี่ยม</th><th></th></tr></thead><tbody>
+    ${per.map(({c,s})=>`<tr><td>${esc(c.name)}</td><td>${s.n}</td><td style="color:${ST.law.color}">${s.by.law}</td><td style="color:${ST.lawon.color}">${s.by.lawon}</td><td style="color:${ST.d2.color}">${s.by.d2}</td><td>${s.by.d1+s.by.late}</td><td>${baht(s.loan)}</td><td>${s.visited}/${s.need}</td>
       <td><button class="go" data-warp="${esc(c.name)}">ไป</button></td></tr>`).join('')}
     </tbody></table></div>
     <h3>แยกตามปีงบประมาณ</h3>
-    <div class="tbl"><table><thead><tr><th>ปีงบ</th><th>สัญญา</th><th>ชำระครบ</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ปรับโครงสร้าง</th><th>คดี</th><th>เงินกู้</th></tr></thead><tbody>
-    ${years.map(y=>{const t=summarize(state.contracts.filter(c=>c.year===y));if(!t.n)return `<tr><td><span class="ychip" style="background:${yearColor[y]}">ปี${yy(y)}</span> ${esc(y)}</td><td colspan="7" style="text-align:left;color:var(--muted)">ยังไม่มีข้อมูล</td></tr>`;return `<tr><td><span class="ychip" style="background:${yearColor[y]}">ปี${yy(y)}</span> ${esc(y)}</td><td>${t.n}</td><td>${t.by.paid}</td><td>${t.by.d2}</td><td>${t.by.d1+t.by.late}</td><td>${t.by.rs}</td><td>${t.by.law}</td><td>${baht(t.loan)}</td></tr>`}).join('')}
+    <div class="tbl"><table><thead><tr><th>ปีงบ</th><th>สัญญา</th><th>ชำระครบ</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ปรับโครงสร้าง</th><th>ดำเนินคดี</th><th>กำลังดำเนินคดี</th><th>เงินกู้</th></tr></thead><tbody>
+    ${years.map(y=>{const t=summarize(state.contracts.filter(c=>c.year===y));if(!t.n)return `<tr><td><span class="ychip" style="background:${yearColor[y]}">ปี${yy(y)}</span> ${esc(y)}</td><td colspan="8" style="text-align:left;color:var(--muted)">ยังไม่มีข้อมูล</td></tr>`;return `<tr><td><span class="ychip" style="background:${yearColor[y]}">ปี${yy(y)}</span> ${esc(y)}</td><td>${t.n}</td><td>${t.by.paid}</td><td>${t.by.d2}</td><td>${t.by.d1+t.by.late}</td><td>${t.by.rs}</td><td>${t.by.law}</td><td>${t.by.lawon}</td><td>${baht(t.loan)}</td></tr>`}).join('')}
     </tbody></table></div>
     <div class="row"><button class="btn" data-close>ปิด</button></div>`);
   bindNav($('#modalBody'));
@@ -1574,10 +1575,10 @@ function reportData(mk,sc){
   const need=list.filter(needsVisit);
   const by={};STATUS.forEach(x=>by[x.key]=0);list.forEach(c=>by[c.st.key]++);
   const paidAmt=R.paid.reduce((a,e)=>a+(+e.amount||0),0);
-  const us={};list.forEach(c=>{const k=unit(c),t=us[k]=us[k]||{name:k,moo:+c.moo||99,n:0,law:0,d2:0,d1:0,need:0,vis:0,amt:0};t.n++;if(c.st.key==='law')t.law++;if(c.st.key==='d2')t.d2++;if(c.st.key==='d1'||c.st.key==='late')t.d1++;if(needsVisit(c)){t.need++;if(visited.has(c.key))t.vis++}});
+  const us={};list.forEach(c=>{const k=unit(c),t=us[k]=us[k]||{name:k,moo:+c.moo||99,n:0,law:0,lawon:0,d2:0,d1:0,need:0,vis:0,amt:0};t.n++;if(c.st.key==='law')t.law++;if(c.st.key==='lawon')t.lawon++;if(c.st.key==='d2')t.d2++;if(c.st.key==='d1'||c.st.key==='late')t.d1++;if(needsVisit(c)){t.need++;if(visited.has(c.key))t.vis++}});
   R.paid.forEach(e=>{const c=byKey[e.key];if(c&&us[unit(c)])us[unit(c)].amt+=(+e.amount||0)});
   const units=Object.values(us).sort((a,b)=>sc.level==='tb'?a.moo-b.moo:b.n-a.n);
-  const years=allYears().map(y=>{const l=list.filter(c=>c.year===y);return {y,n:l.length,paid:l.filter(c=>c.st.key==='paid').length,d2:l.filter(c=>c.st.key==='d2').length,d1:l.filter(c=>c.st.key==='d1'||c.st.key==='late').length,rs:l.filter(c=>c.st.key==='rs').length,law:l.filter(c=>c.st.key==='law').length,loan:l.reduce((a,c)=>a+c.loan,0)}}).filter(r=>r.n);
+  const years=allYears().map(y=>{const l=list.filter(c=>c.year===y);return {y,n:l.length,paid:l.filter(c=>c.st.key==='paid').length,d2:l.filter(c=>c.st.key==='d2').length,d1:l.filter(c=>c.st.key==='d1'||c.st.key==='late').length,rs:l.filter(c=>c.st.key==='rs').length,law:l.filter(c=>c.st.key==='law').length,lawon:l.filter(c=>c.st.key==='lawon').length,loan:l.reduce((a,c)=>a+c.loan,0)}}).filter(r=>r.n);
   const urgent=list.filter(c=>c.st.key==='d2'&&!visited.has(c.key)).sort((a,b)=>b.loan-a.loan);
   const appts=R.appt.map(e=>({c:byKey[e.key],appt:e.appt,note:e.note})).filter(x=>x.c).sort((a,b)=>String(a.appt).localeCompare(String(b.appt)));
   const rs=R.rs.map(e=>({c:byKey[e.key],note:e.note})).filter(x=>x.c);
@@ -1626,17 +1627,17 @@ function reportHTML(d,f){
     <p style="margin:6px 0">ข้าพเจ้า ${esc(f.from)} ตำแหน่ง ${esc(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี${where?' '+esc(where):''} ประจำเดือน${esc(monthName(d.mk))} ดังนี้</p>
     <h4>1. ภาพรวมลูกหนี้${where?' '+esc(where):''} (เฉพาะกลุ่มที่เปิดโครงการ)</h4>
     <ul><li>จำนวนสัญญา/กลุ่ม ${d.list.length} กลุ่ม วงเงินกู้รวม ${baht(d.loan)}${d.closed?` (ไม่รวมกลุ่มที่ปิดโครงการ ${d.closed} กลุ่ม)`:''}</li>
-      <li>ดำเนินคดี ${d.by.law} · ทวงถามครั้งที่ 2 ${d.by.d2} · ทวงถามครั้งที่ 1 ${d.by.d1} · ค้างชำระ ${d.by.late} · ปรับโครงสร้างหนี้ ${d.by.rs} · รอชำระ ${d.by.wait} · ชำระครบ ${d.by.paid} กลุ่ม</li></ul>
+      <li>ดำเนินคดี ${d.by.law} · กำลังดำเนินคดี ${d.by.lawon} · ทวงถามครั้งที่ 2 ${d.by.d2} · ทวงถามครั้งที่ 1 ${d.by.d1} · ค้างชำระ ${d.by.late} · ปรับโครงสร้างหนี้ ${d.by.rs} · รอชำระ ${d.by.wait} · ชำระครบ ${d.by.paid} กลุ่ม</li></ul>
     <h4>2. ผลการลงพื้นที่ติดตามในเดือนนี้</h4>
     <ul><li>ลงพื้นที่ติดตาม ${d.visited.size} กลุ่ม จากที่ต้องติดตาม ${d.need.length} กลุ่ม (${pct(d.visited.size,d.need.length)}) รวม ${d.logs.length} ครั้ง</li>
       <li>รับชำระเงิน ${d.paidGroups} กลุ่ม เป็นเงิน ${baht(d.paidAmt)}</li>
       <li>นัดชำระ ${d.R.appt.length} ราย · แจ้งหนังสือทวงถาม ${d.R.letter.length} ราย · เสนอปรับโครงสร้างหนี้ ${d.R.rs.length} ราย · เยี่ยมติดตามกลุ่ม ${d.R.visit.length} ราย · ไม่พบผู้กู้ ${d.R.none.length} ครั้ง</li></ul>
     <h4>3. แยกตาม${d.unitLabel}</h4>
-    <div class="tbl"><table><thead><tr><th>${d.unitLabel}</th><th>กลุ่ม</th><th>คดี</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ลงพื้นที่</th><th>รับชำระ</th></tr></thead><tbody>
-      ${d.units.map(t=>ROW([esc(t.name),t.n,t.law,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])).join('')}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>${d.unitLabel}</th><th>กลุ่ม</th><th>ดำเนินคดี</th><th>กำลังดำเนินคดี</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ลงพื้นที่</th><th>รับชำระ</th></tr></thead><tbody>
+      ${d.units.map(t=>ROW([esc(t.name),t.n,t.law,t.lawon,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])).join('')}</tbody></table></div>
     <h4>4. แยกตามปีงบประมาณ</h4>
-    <div class="tbl"><table><thead><tr><th>ปีงบ</th><th>กลุ่ม</th><th>ชำระครบ</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ปรับโครงสร้าง</th><th>คดี</th><th>เงินกู้</th></tr></thead><tbody>
-      ${d.years.map(r=>ROW([r.y,r.n,r.paid,r.d2,r.d1,r.rs,r.law,baht(r.loan)])).join('')}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>ปีงบ</th><th>กลุ่ม</th><th>ชำระครบ</th><th>ทวง 2</th><th>ทวง 1/ค้าง</th><th>ปรับโครงสร้าง</th><th>ดำเนินคดี</th><th>กำลังดำเนินคดี</th><th>เงินกู้</th></tr></thead><tbody>
+      ${d.years.map(r=>ROW([r.y,r.n,r.paid,r.d2,r.d1,r.rs,r.law,r.lawon,baht(r.loan)])).join('')}</tbody></table></div>
     <h4>5. กลุ่มที่ต้องเร่งติดตาม (ทวงถามครั้งที่ 2 ยังไม่ได้ลงพื้นที่เดือนนี้)</h4>
     ${d.urgent.length?`<ol>${d.urgent.slice(0,15).map(c=>`<li>${esc(c.project)} ต.${esc(c.tambon)} ม.${esc(c.moo||'-')} ปีงบ ${esc(c.year)} สัญญา ${esc(c.contract)} เงินกู้ ${baht(c.loan)}</li>`).join('')}</ol>${d.urgent.length>15?`<div>และอีก ${d.urgent.length-15} กลุ่ม</div>`:''}`:'<div>- ไม่มี -</div>'}
     <h4>6. นัดชำระที่ได้รับในเดือนนี้</h4>
@@ -1675,7 +1676,7 @@ function reportText(d,f){
     '4) ปัญหา/ข้อเสนอแนะ: '+(f.probs.trim()||'ไม่มี'),'',f.from+' '+f.pos+' · '+thDate(new Date())].join('\n')}
   const pre=d.sc.level==='tb'?'   ':'   ';
   return [reportTitle(d),'เรียน '+f.to,'',
-    '1) ภาพรวม: '+d.list.length+' กลุ่ม วงเงินกู้ '+baht(d.loan)+' | ดำเนินคดี: '+d.by.law+' · ทวงถาม 2: '+d.by.d2+' · ทวงถาม 1: '+d.by.d1+' · ค้างชำระ: '+d.by.late+' · ปรับโครงสร้าง: '+d.by.rs+' · รอชำระ: '+d.by.wait,
+    '1) ภาพรวม: '+d.list.length+' กลุ่ม วงเงินกู้ '+baht(d.loan)+' | ดำเนินคดี: '+d.by.law+' · กำลังดำเนินคดี: '+d.by.lawon+' · ทวงถาม 2: '+d.by.d2+' · ทวงถาม 1: '+d.by.d1+' · ค้างชำระ: '+d.by.late+' · ปรับโครงสร้าง: '+d.by.rs+' · รอชำระ: '+d.by.wait,
     '2) ลงพื้นที่ '+d.visited.size+'/'+d.need.length+' กลุ่ม ('+pct(d.visited.size,d.need.length)+') | รับชำระ '+d.paidGroups+' กลุ่ม '+baht(d.paidAmt)+' | นัดชำระ '+d.R.appt.length+' | หนังสือทวงถาม '+d.R.letter.length+' | เสนอปรับโครงสร้าง '+d.R.rs.length+' | ไม่พบ '+d.R.none.length,
     '3) แยก'+d.unitLabel+' (ลงพื้นที่/ต้องติดตาม):',...d.units.map(t=>pre+t.name+' '+t.vis+'/'+t.need+(t.d2?' · ทวง2 '+t.d2:'')+(t.amt?' · รับชำระ '+baht(t.amt):'')),
     '4) เร่งติดตาม (ทวง 2 ยังไม่ลงพื้นที่): '+d.urgent.length+' กลุ่ม',...d.urgent.slice(0,10).map((c,i)=>'   '+(i+1)+'. '+c.project+' ต.'+c.tambon+' ปี'+yy(c.year)+' '+baht(c.loan)),
@@ -1696,11 +1697,11 @@ function reportMarkdown(d,f){
   const where=d.sc.level==='tb'?' ตำบล'+d.sc.tb:'';
   return [`**เรียน** ${md(f.to)}`,'',`ข้าพเจ้า ${md(f.from)} ตำแหน่ง ${md(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี${md(where)} ประจำเดือน${monthName(d.mk)} ดังนี้`,'',
     '## 1. ภาพรวมลูกหนี้ (เฉพาะกลุ่มที่เปิดโครงการ)',`- จำนวนสัญญา/กลุ่ม ${d.list.length} กลุ่ม วงเงินกู้รวม ${baht(d.loan)}${d.closed?` (ไม่รวมกลุ่มที่ปิดโครงการ ${d.closed} กลุ่ม)`:''}`,
-    `- ดำเนินคดี: ${d.by.law} · ทวงถามครั้งที่ 2: ${d.by.d2} · ทวงถามครั้งที่ 1: ${d.by.d1} · ค้างชำระ: ${d.by.late} · ปรับโครงสร้างหนี้: ${d.by.rs} · รอชำระ: ${d.by.wait} · ชำระครบ: ${d.by.paid}`,'',
+    `- ดำเนินคดี: ${d.by.law} · กำลังดำเนินคดี: ${d.by.lawon} · ทวงถามครั้งที่ 2: ${d.by.d2} · ทวงถามครั้งที่ 1: ${d.by.d1} · ค้างชำระ: ${d.by.late} · ปรับโครงสร้างหนี้: ${d.by.rs} · รอชำระ: ${d.by.wait} · ชำระครบ: ${d.by.paid}`,'',
     '## 2. ผลการลงพื้นที่ติดตามในเดือนนี้',`- ลงพื้นที่ ${d.visited.size} กลุ่ม จากที่ต้องติดตาม ${d.need.length} กลุ่ม (${pct(d.visited.size,d.need.length)}) รวม ${d.logs.length} ครั้ง`,
     `- รับชำระเงิน ${d.paidGroups} กลุ่ม เป็นเงิน ${baht(d.paidAmt)}`,`- นัดชำระ ${d.R.appt.length} · แจ้งหนังสือทวงถาม ${d.R.letter.length} · เสนอปรับโครงสร้างหนี้ ${d.R.rs.length} · เยี่ยมติดตามกลุ่ม ${d.R.visit.length} · ไม่พบผู้กู้ ${d.R.none.length}`,'',
-    '## 3. แยกตาม'+d.unitLabel,T([d.unitLabel,'กลุ่ม','คดี','ทวง 2','ทวง 1/ค้าง','ลงพื้นที่','รับชำระ'],d.units.map(t=>[t.name,t.n,t.law,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])),'',
-    '## 4. แยกตามปีงบประมาณ',T(['ปีงบ','กลุ่ม','ชำระครบ','ทวง 2','ทวง 1/ค้าง','ปรับโครงสร้าง','คดี','เงินกู้'],d.years.map(r=>[r.y,r.n,r.paid,r.d2,r.d1,r.rs,r.law,baht(r.loan)])),'',
+    '## 3. แยกตาม'+d.unitLabel,T([d.unitLabel,'กลุ่ม','ดำเนินคดี','กำลังดำเนินคดี','ทวง 2','ทวง 1/ค้าง','ลงพื้นที่','รับชำระ'],d.units.map(t=>[t.name,t.n,t.law,t.lawon,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])),'',
+    '## 4. แยกตามปีงบประมาณ',T(['ปีงบ','กลุ่ม','ชำระครบ','ทวง 2','ทวง 1/ค้าง','ปรับโครงสร้าง','ดำเนินคดี','กำลังดำเนินคดี','เงินกู้'],d.years.map(r=>[r.y,r.n,r.paid,r.d2,r.d1,r.rs,r.law,r.lawon,baht(r.loan)])),'',
     '## 5. กลุ่มที่ต้องเร่งติดตาม',d.urgent.length?d.urgent.slice(0,30).map((c,i)=>`${i+1}. ${md(c.project)} ต.${md(c.tambon)} ม.${md(c.moo||'-')} ปีงบ ${c.year} สัญญา ${md(c.contract)} เงินกู้ ${baht(c.loan)}`).join('\n'):'- ไม่มี -','',
     '## 6. นัดชำระที่ได้รับในเดือนนี้',d.appts.length?d.appts.map((a,i)=>`${i+1}. ${md(a.c.project)} ต.${md(a.c.tambon)} นัดวันที่ ${a.appt?thDate(new Date(a.appt)):'-'}`).join('\n'):'- ไม่มี -','',
     '## 7. ปัญหา อุปสรรค และข้อเสนอแนะ',probs,...sign].join('\n');
@@ -1837,7 +1838,7 @@ function planReasons(c,date){
   const r=[]; const ap=lastAppt(c.key);
   if(ap&&ap===date) r.push({w:0,t:'นัดชำระวันนี้'});
   else if(ap&&ap<date&&!state.log.some(e=>e.key===c.key&&e.result==='paid'&&localDay(e.ts)>=ap)) r.push({w:0.5,t:'เลยวันนัด '+thShort(ap)});
-  if(c.st.key==='law') r.push({w:1.5,t:'ดำเนินคดี'});
+  if(/^law/.test(c.st.key)) r.push({w:1.5,t:c.st.label});
   else if(c.st.key==='d2') r.push({w:1,t:'ทวงถามครั้งที่ 2'});
   else if(c.st.key==='d1') r.push({w:2,t:'ทวงถามครั้งที่ 1'});
   else if(c.st.key==='late') r.push({w:2,t:'ค้างชำระ'});
