@@ -285,7 +285,6 @@ function gasCall(fn,...args){return new Promise((res,rej)=>google.script.run.wit
 // ชุดข้อมูลตัวอย่าง (โหมดทดลอง) · ใช้สาธิตการเปลี่ยนชีตเป็นอำเภออื่น
 const DEMO_SETS={
   '':{name:'ตัวอย่าง อ.โนนสัง',amp:'โนนสัง',seed:7,tbs:[['บ้านถิ่น',30],['กุดดู่',24],['โคกใหญ่',22],['หนองเรือ',14],['บ้านค้อ',12],['นิคมพัฒนา',9],['โนนเมือง',8],['โนนสัง',8],['โคกม่วง',5],['ปางกู่',4]]},
-  'demo-naklang':{name:'ตัวอย่าง อ.นากลาง',amp:'นากลาง',seed:11,tbs:[['นากลาง',18],['ด่านช้าง',15],['กุดดินจี่',14],['ฝั่งแดง',12],['เก่ากลอย',10],['โนนเมือง',9],['อุทัยสวรรค์',8],['ดงสวรรค์',6],['กุดแห่',5]]},
 };
 const demoKey=k=>k+(state.ss.id?':'+state.ss.id:'');
 // ไฟล์ที่นำเข้า (Excel/CSV) เก็บไว้ในเครื่องนี้เท่านั้น ใช้งานแบบออฟไลน์ ไม่ส่งข้อมูลไปไหน
@@ -376,6 +375,7 @@ function resolveArea(list){
 // ===================== สถานะเกม =====================
 const state={player:'',all:[],contracts:[],log:[],tracked:null,running:false,ss:{id:'',name:''}};
 try{const v=JSON.parse(localStorage.getItem('vq-ss'));if(v&&typeof v.id==='string')state.ss=v}catch(e){}
+if(state.ss.id==='demo-naklang')state.ss={id:'',name:''}; // ชุดตัวอย่าง อ.นากลาง ถูกเอาออกแล้ว กลับเป็น อ.โนนสัง
 // ไม่นำกลุ่มที่ "ปิดโครงการ" ขึ้นแผนที่เลย (ไม่มีปุ่มสลับ) · ระวัง: คำว่า "เปิด" มี "ปิด" อยู่ข้างใน
 const isClosed=c=>/ปิด/.test(c.proj)&&!/เปิด/.test(c.proj);
 state.onlyOpen=true; // ค่าคงที่ตามที่ผู้ใช้กำหนด
@@ -1278,7 +1278,7 @@ function confirmDeleteLog(btn,e,after,jEntry){
 
 // ===================== เปลี่ยนชีต (อำเภออื่น) / รีเซ็ตในเครื่อง =====================
 function sheetIdFrom(text){const t=String(text||'').trim();const m=t.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/);if(m)return m[1];return /^[A-Za-z0-9_-]{20,}$/.test(t)?t:''}
-function recentSheets(){return store.get('vq-ss-recent')||[]}
+function recentSheets(){return (store.get('vq-ss-recent')||[]).filter(x=>x.id!=='demo-naklang')}
 function rememberSheet(ss){const l=recentSheets().filter(x=>x.id!==ss.id);l.unshift({id:ss.id,name:ss.name||''});store.set('vq-ss-recent',l.slice(0,8))}
 function updateSheetLabel(){const el=$('#ssNow');if(el)el.textContent=state.ss.name||(state.ss.id?'ชีตที่เลือกไว้':'ชีตหลัก (ที่ติดตั้งเกม)')}
 async function switchSheet(id,name){
@@ -1312,13 +1312,13 @@ function sheetDialog(){
     <h3>หรือ วางข้อมูลที่คัดลอกจากชีต</h3>
     <p class="note" style="margin:0 0 6px">ในแอป Google ชีต เปิดแท็บปี → แตะช่อง A1 ค้างไว้แล้วเลือกทั้งหมด (หรือแตะหัวมุมซ้ายบน) → คัดลอก → กลับมาแตะช่องด้านล่างค้างไว้ → วาง ทำทีละแท็บได้ ปีงบดูจากคอลัมน์ C</p>
     <textarea id="shPaste" placeholder="แตะค้างตรงนี้ แล้วเลือก วาง" autocomplete="off" spellcheck="false"></textarea>
-    <div class="filters" style="margin-top:6px"><input id="shPasteName" maxlength="40" placeholder="ตั้งชื่อ เช่น ลูกหนี้ นากลาง" value="${isFileId(state.ss.id)?esc(state.ss.name):''}"></div>
+    <div class="filters" style="margin-top:6px"><input id="shPasteName" maxlength="40" placeholder="ตั้งชื่อ เช่น ลูกหนี้ โนนสัง" value="${isFileId(state.ss.id)?esc(state.ss.name):''}"></div>
     ${isFileId(state.ss.id)?`<label class="chk"><input type="checkbox" id="shAppend" checked> เพิ่มต่อในไฟล์ที่เปิดอยู่ (${esc(state.ss.name)})</label>`:''}
     <div class="row" style="margin-top:4px"><button class="btn pri" id="shPasteGo">ใช้ข้อมูลที่วาง</button></div>
     ${files.length?`<h3>ไฟล์ในเครื่อง</h3><div class="list">${files.map(f=>`<div class="li"><div class="t">${esc(f.name)}${f.id===state.ss.id?' <span class="chip" style="background:#3d9a5b">เปิดอยู่</span>':''}<small>${f.src==='gsheet'?'Google Sheet · ':''}${f.count} กลุ่ม · ${esc((f.sheets||[]).length)} แท็บปี · ${f.src==='gsheet'?'ดึงล่าสุด':'เพิ่มเมื่อ'} ${new Date(f.ts).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}</small></div>
       ${f.src==='gsheet'&&HAS_CLAUDE?`<button class="go alt" data-gsref="${esc(f.ssId)}">ดึงใหม่</button>`:''}
       ${f.id===state.ss.id?'':`<button class="go" data-ss="${esc(f.id)}" data-ssn="${esc(f.name)}">เปิด</button>`}<button class="hdel" data-fdel="${esc(f.id)}">ลบ</button></div>`).join('')}</div>`:''}
-    ${DEMO?`<h3>ชุดข้อมูลตัวอย่าง</h3><div class="list">${demoList.map(([id,c])=>`<div class="li"><div class="t">${esc(c.name)}<small>ข้อมูลสมมติ</small></div><button class="go" data-ss="${esc(id)}" data-ssn="${esc(c.name)}">เปิด</button></div>`).join('')}</div>`:`
+    ${DEMO&&demoList.length?`<h3>ชุดข้อมูลตัวอย่าง</h3><div class="list">${demoList.map(([id,c])=>`<div class="li"><div class="t">${esc(c.name)}<small>ข้อมูลสมมติ</small></div><button class="go" data-ss="${esc(id)}" data-ssn="${esc(c.name)}">เปิด</button></div>`).join('')}</div>`:`
     <label class="f" for="shUrl">วางลิงก์ Google Sheet ของอำเภออื่น</label>
     <input id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off">
     <div class="row"><button class="btn pri" id="shOpen">เปิดชีตนี้</button>${state.ss.id?'<button class="btn" id="shMain">กลับชีตหลัก</button>':''}</div>
