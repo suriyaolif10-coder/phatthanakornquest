@@ -253,7 +253,7 @@ td .go{padding:3px 8px;font-size:12px}
 // สถานะการชำระหนี้จากชีต → ความเร่งด่วนของเควส (ตรวจตามลำดับ)
 const STATUS=[
   {key:'paid', test:s=>s.includes('ครบ')&&!s.includes('ค้าง'), label:'ชำระครบ',          color:'#3d9a5b', pr:9},
-  {key:'law',  test:s=>s.includes('คดี'),                        label:'กำลังดำเนินคดี',          color:'#7a2a4a', pr:1},
+  {key:'law',  test:s=>s.includes('คดี'),                        label:'ดำเนินคดี',          color:'#7a2a4a', pr:1},
   {key:'d2',   test:s=>s.includes('ทวงถาม')&&/2|สอง/.test(s),     label:'ทวงถามครั้งที่ 2',  color:'#d93b3b', pr:1},
   {key:'d1',   test:s=>s.includes('ทวงถาม'),                     label:'ทวงถามครั้งที่ 1',  color:'#ee7a2a', pr:2},
   {key:'late', test:s=>s.includes('ค้าง'),                        label:'ค้างชำระ',          color:'#e8a317', pr:3},
@@ -262,6 +262,8 @@ const STATUS=[
 ];
 const ST=Object.fromEntries(STATUS.map(s=>[s.key,s]));
 function statusOf(s){return STATUS.find(x=>x.test(s||''))}
+// สถานะโครงการ "ระหว่างดำเนินคดี" ให้ขึ้นว่า กำลังดำเนินคดี (ยังนับรวมในกลุ่มดำเนินคดีเหมือนเดิม)
+function stOf(pay,proj){const st=statusOf(pay);return st&&st.key==='law'&&/ระหว่าง/.test(proj||'')?{...st,label:'กำลังดำเนินคดี'}:st}
 // ผลการลงพื้นที่: EXP และนับว่า "เยี่ยมแล้วเดือนนี้" หรือไม่ (ต้องตรงกับ Code.gs)
 const RESULTS={
   paid:  {label:'รับชำระเงิน',          hint:'ได้รับเงินงวด',             exp:50, visit:true},
@@ -344,7 +346,7 @@ function parseRow(sheet,v){
   const vil=(addr.match(/หมู่บ้าน\s*(บ้าน[ก-๙]+)/)||addr.match(/(บ้าน(?!เลขที่)[ก-๙]+)\s*(?:ม\.|หมู่)/)||[])[1]||'';
   const pay=f(8);
   return {key:sheet+'|'+contract, sheet, prov:f(0), amp:f(1).replace(/^(อ\.|อำเภอ)\s*/,''), year:f(2), contract, project:project||'(ไม่มีชื่อโครงการ)', proposer:f(5), addr, tambon:tb, moo, vil,
-    loan:parseFloat(f(7).replace(/,/g,''))||0, pay, proj:f(9), st:statusOf(pay),
+    loan:parseFloat(f(7).replace(/,/g,''))||0, pay, proj:f(9), st:stOf(pay,f(9)),
     bal:f(10)!==''&&!isNaN(parseFloat(f(10).replace(/,/g,'')))?parseFloat(f(10).replace(/,/g,'')):null}; // คอลัมน์ K หนี้คงเหลือ (ถ้ามี)
 }
 
@@ -1619,7 +1621,7 @@ function reportHTML(d,f){
     <p style="margin:6px 0">ข้าพเจ้า ${esc(f.from)} ตำแหน่ง ${esc(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี${where?' '+esc(where):''} ประจำเดือน${esc(monthName(d.mk))} ดังนี้</p>
     <h4>1. ภาพรวมลูกหนี้${where?' '+esc(where):''} (เฉพาะกลุ่มที่เปิดโครงการ)</h4>
     <ul><li>จำนวนสัญญา/กลุ่ม ${d.list.length} กลุ่ม วงเงินกู้รวม ${baht(d.loan)}${d.closed?` (ไม่รวมกลุ่มที่ปิดโครงการ ${d.closed} กลุ่ม)`:''}</li>
-      <li>กำลังดำเนินคดี ${d.by.law} · ทวงถามครั้งที่ 2 ${d.by.d2} · ทวงถามครั้งที่ 1 ${d.by.d1} · ค้างชำระ ${d.by.late} · ปรับโครงสร้างหนี้ ${d.by.rs} · รอชำระ ${d.by.wait} · ชำระครบ ${d.by.paid} กลุ่ม</li></ul>
+      <li>ดำเนินคดี ${d.by.law} · ทวงถามครั้งที่ 2 ${d.by.d2} · ทวงถามครั้งที่ 1 ${d.by.d1} · ค้างชำระ ${d.by.late} · ปรับโครงสร้างหนี้ ${d.by.rs} · รอชำระ ${d.by.wait} · ชำระครบ ${d.by.paid} กลุ่ม</li></ul>
     <h4>2. ผลการลงพื้นที่ติดตามในเดือนนี้</h4>
     <ul><li>ลงพื้นที่ติดตาม ${d.visited.size} กลุ่ม จากที่ต้องติดตาม ${d.need.length} กลุ่ม (${pct(d.visited.size,d.need.length)}) รวม ${d.logs.length} ครั้ง</li>
       <li>รับชำระเงิน ${d.paidGroups} กลุ่ม เป็นเงิน ${baht(d.paidAmt)}</li>
@@ -1668,7 +1670,7 @@ function reportText(d,f){
     '4) ปัญหา/ข้อเสนอแนะ: '+(f.probs.trim()||'ไม่มี'),'',f.from+' '+f.pos+' · '+thDate(new Date())].join('\n')}
   const pre=d.sc.level==='tb'?'   ':'   ';
   return [reportTitle(d),'เรียน '+f.to,'',
-    '1) ภาพรวม: '+d.list.length+' กลุ่ม วงเงินกู้ '+baht(d.loan)+' | กำลังดำเนินคดี: '+d.by.law+' · ทวงถาม 2: '+d.by.d2+' · ทวงถาม 1: '+d.by.d1+' · ค้างชำระ: '+d.by.late+' · ปรับโครงสร้าง: '+d.by.rs+' · รอชำระ: '+d.by.wait,
+    '1) ภาพรวม: '+d.list.length+' กลุ่ม วงเงินกู้ '+baht(d.loan)+' | ดำเนินคดี: '+d.by.law+' · ทวงถาม 2: '+d.by.d2+' · ทวงถาม 1: '+d.by.d1+' · ค้างชำระ: '+d.by.late+' · ปรับโครงสร้าง: '+d.by.rs+' · รอชำระ: '+d.by.wait,
     '2) ลงพื้นที่ '+d.visited.size+'/'+d.need.length+' กลุ่ม ('+pct(d.visited.size,d.need.length)+') | รับชำระ '+d.paidGroups+' กลุ่ม '+baht(d.paidAmt)+' | นัดชำระ '+d.R.appt.length+' | หนังสือทวงถาม '+d.R.letter.length+' | เสนอปรับโครงสร้าง '+d.R.rs.length+' | ไม่พบ '+d.R.none.length,
     '3) แยก'+d.unitLabel+' (ลงพื้นที่/ต้องติดตาม):',...d.units.map(t=>pre+t.name+' '+t.vis+'/'+t.need+(t.d2?' · ทวง2 '+t.d2:'')+(t.amt?' · รับชำระ '+baht(t.amt):'')),
     '4) เร่งติดตาม (ทวง 2 ยังไม่ลงพื้นที่): '+d.urgent.length+' กลุ่ม',...d.urgent.slice(0,10).map((c,i)=>'   '+(i+1)+'. '+c.project+' ต.'+c.tambon+' ปี'+yy(c.year)+' '+baht(c.loan)),
@@ -1689,7 +1691,7 @@ function reportMarkdown(d,f){
   const where=d.sc.level==='tb'?' ตำบล'+d.sc.tb:'';
   return [`**เรียน** ${md(f.to)}`,'',`ข้าพเจ้า ${md(f.from)} ตำแหน่ง ${md(f.pos)} ขอรายงานผลการติดตามหนี้กองทุนพัฒนาบทบาทสตรี${md(where)} ประจำเดือน${monthName(d.mk)} ดังนี้`,'',
     '## 1. ภาพรวมลูกหนี้ (เฉพาะกลุ่มที่เปิดโครงการ)',`- จำนวนสัญญา/กลุ่ม ${d.list.length} กลุ่ม วงเงินกู้รวม ${baht(d.loan)}${d.closed?` (ไม่รวมกลุ่มที่ปิดโครงการ ${d.closed} กลุ่ม)`:''}`,
-    `- กำลังดำเนินคดี: ${d.by.law} · ทวงถามครั้งที่ 2: ${d.by.d2} · ทวงถามครั้งที่ 1: ${d.by.d1} · ค้างชำระ: ${d.by.late} · ปรับโครงสร้างหนี้: ${d.by.rs} · รอชำระ: ${d.by.wait} · ชำระครบ: ${d.by.paid}`,'',
+    `- ดำเนินคดี: ${d.by.law} · ทวงถามครั้งที่ 2: ${d.by.d2} · ทวงถามครั้งที่ 1: ${d.by.d1} · ค้างชำระ: ${d.by.late} · ปรับโครงสร้างหนี้: ${d.by.rs} · รอชำระ: ${d.by.wait} · ชำระครบ: ${d.by.paid}`,'',
     '## 2. ผลการลงพื้นที่ติดตามในเดือนนี้',`- ลงพื้นที่ ${d.visited.size} กลุ่ม จากที่ต้องติดตาม ${d.need.length} กลุ่ม (${pct(d.visited.size,d.need.length)}) รวม ${d.logs.length} ครั้ง`,
     `- รับชำระเงิน ${d.paidGroups} กลุ่ม เป็นเงิน ${baht(d.paidAmt)}`,`- นัดชำระ ${d.R.appt.length} · แจ้งหนังสือทวงถาม ${d.R.letter.length} · เสนอปรับโครงสร้างหนี้ ${d.R.rs.length} · เยี่ยมติดตามกลุ่ม ${d.R.visit.length} · ไม่พบผู้กู้ ${d.R.none.length}`,'',
     '## 3. แยกตาม'+d.unitLabel,T([d.unitLabel,'กลุ่ม','คดี','ทวง 2','ทวง 1/ค้าง','ลงพื้นที่','รับชำระ'],d.units.map(t=>[t.name,t.n,t.law,t.d2,t.d1,t.vis+'/'+t.need,t.amt?baht(t.amt):'-'])),'',
@@ -1830,7 +1832,7 @@ function planReasons(c,date){
   const r=[]; const ap=lastAppt(c.key);
   if(ap&&ap===date) r.push({w:0,t:'นัดชำระวันนี้'});
   else if(ap&&ap<date&&!state.log.some(e=>e.key===c.key&&e.result==='paid'&&localDay(e.ts)>=ap)) r.push({w:0.5,t:'เลยวันนัด '+thShort(ap)});
-  if(c.st.key==='law') r.push({w:1.5,t:'กำลังดำเนินคดี'});
+  if(c.st.key==='law') r.push({w:1.5,t:'ดำเนินคดี'});
   else if(c.st.key==='d2') r.push({w:1,t:'ทวงถามครั้งที่ 2'});
   else if(c.st.key==='d1') r.push({w:2,t:'ทวงถามครั้งที่ 1'});
   else if(c.st.key==='late') r.push({w:2,t:'ค้างชำระ'});
