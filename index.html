@@ -49,7 +49,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 /* แถบเมนูด้านล่าง */
 .toolbar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:6px;background:rgba(255,253,245,.92);border-top:2px solid var(--ink);
   padding:8px max(10px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
-.toolbar .ibtn{flex:1 1 0;min-width:0;max-width:88px;height:48px;font-size:14px}
+.toolbar .ibtn{flex:1 1 0;min-width:0;max-width:88px;height:48px;font-size:13px}
 .ibtn{width:46px;height:44px;border-radius:12px;border:2px solid var(--ink);background:var(--paper);box-shadow:0 3px 0 var(--ink);font-size:13px;font-weight:500;line-height:1;color:var(--ink);padding:0}
 #zOut,#zIn{font-size:24px}
 #zAll{font-size:12px}
@@ -208,6 +208,7 @@ td .go{padding:3px 8px;font-size:12px}
     <canvas id="mini" width="208" height="208" aria-label="แผนที่ย่อ"></canvas>
   </div>
   <nav class="toolbar" aria-label="เมนู">
+      <button class="ibtn" id="btnHome" aria-label="กลับหน้าแรก">หน้า<br>แรก</button>
       <button class="ibtn" id="btnList" aria-label="ค้นหากลุ่ม">ค้นหา</button>
       <button class="ibtn" id="btnSum" aria-label="สรุปข้อมูลกลุ่ม">สรุป</button>
       <button class="ibtn" id="btnBook" aria-label="สมุดบันทึกในเครื่อง">สมุด<span class="badge" id="pendBadge" hidden>0</span></button>
@@ -799,6 +800,11 @@ $('#btnSum').addEventListener('click',summaryDialog);
 $('#btnBook').addEventListener('click',()=>journalDialog());
 $('#btnMe').addEventListener('click',()=>setCamMode('follow'));
 $('#btnManage').addEventListener('click',()=>manageDialog());
+// กลับไปหน้าแรก: ข้อมูลและบันทึกในเครื่องยังอยู่ กดเริ่มอีกครั้งเพื่อกลับเข้าแผนที่
+$('#btnHome').addEventListener('click',()=>{
+  state.running=false; walk=null; closeModal(); $('#hud').hidden=true; $('#login').hidden=false;
+  $('#btnStart').disabled=false; $('#btnStart').textContent='เริ่มออกตรวจพื้นที่';
+});
 $('#fchipX').addEventListener('click',()=>{state.mapFilter=null;updateFilterChip();toast('แสดงทุกบ้านแล้ว')});
 $('#fchipTxt').addEventListener('click',()=>boardDialog());
 addEventListener('online',()=>syncPending());
