@@ -435,7 +435,6 @@ function buildWorld(){
   }
   for(let k=0;k<W*H/9000;k++) decor.push({x:R()*W,y:R()*H,t:R()<.7?0:1,c:['#f6d55c','#ffffff','#f28aa6'][k%3]});
   npcs=[
-    {id:'boss',x:hub.x-90,y:hub.y+40,name:'รายงานผล',hat:'#b09a62',shirt:'#c9b37e',officer:true},
     {id:'board',x:hub.x+95,y:hub.y+20,name:'สร้างแผนลงติดตาม'},
     ...clusters.map(c=>({id:'sign',x:c.x,y:c.y,name:'ต.'+c.name,cl:c}))
   ];
@@ -597,9 +596,9 @@ function drawOffice(){
   ctx.fillStyle='#8a5a32';ctx.fillRect(x-16,y-45,32,50);
   ctx.fillStyle='#e9d9a6';ctx.strokeStyle='#5b4630';ctx.beginPath();ctx.roundRect(x-105,y-122,210,26,6);ctx.fill();ctx.stroke();
   ctx.fillStyle='#5b4630';ctx.font='500 14px Mitr, sans-serif';ctx.textAlign='center';ctx.fillText('สำนักงานพัฒนาชุมชนอำเภอ',x,y-104);
-  // ป้ายหน้าประตู: เข้าอาคารเพื่อค้นหากลุ่ม
+  // ป้ายหน้าประตู: เข้าอาคารเพื่อรายงานผล (ค้นหากลุ่มอยู่ที่ปุ่ม ค้นหา ด้านล่าง)
   ctx.fillStyle='#3f7cac';ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.beginPath();ctx.roundRect(x-52,y-80,104,26,8);ctx.fill();ctx.stroke();
-  ctx.fillStyle='#fff';ctx.font='600 14px Mitr, sans-serif';ctx.fillText('🔍 ค้นหากลุ่ม',x,y-62);
+  ctx.fillStyle='#fff';ctx.font='600 14px Mitr, sans-serif';ctx.fillText('📄 รายงานผล',x,y-62);
 }
 function render(t){
   const cw=VW/Z, ch=VH/Z;
@@ -738,7 +737,7 @@ function loop(ts){
       player.walking=!!walk;
     }
     const n=nearest(), btn=$('#act');
-    const txt=!n?'สำรวจ':n.type==='house'?(n.h.c.st.key==='paid'?'ดูกลุ่ม':'ทำเควส'):n.type==='boss'?'รายงานผล':n.type==='office'?'ค้นหากลุ่ม':n.type==='board'?'สร้างแผน':n.type==='sign'?'ข้อมูลตำบล':'เปิดกระดาน';
+    const txt=!n?'สำรวจ':n.type==='house'?(n.h.c.st.key==='paid'?'ดูกลุ่ม':'ทำเควส'):n.type==='boss'?'รายงานผล':n.type==='office'?'รายงานผล':n.type==='board'?'สร้างแผน':n.type==='sign'?'ข้อมูลตำบล':'เปิดกระดาน';
     if(btn.textContent!==txt) btn.textContent=txt; btn.dataset.on=n?'1':'0';
   }
   if(camMode==='follow'){const k=Math.min(1,dt*7);camC.x+=(player.x-camC.x)*k;camC.y+=(player.y-camC.y)*k}
@@ -786,7 +785,7 @@ function doAction(){
   if(n.type==='house') questDialog(n.h.c);
   else if(n.type==='boss') reportDialog();
   else if(n.type==='sign') tambonDialog(n.n.cl);
-  else if(n.type==='office') boardDialog();
+  else if(n.type==='office') reportDialog();
   else planDialog();
 }
 $('#act').addEventListener('click',doAction);
@@ -840,7 +839,7 @@ function tapAt(sx,sy){
   let np=null;
   for(const n of npcs) if(Math.abs(wx-n.x)<45&&wy>n.y-100&&wy<n.y+25) np=n;
   if(np){ walkTo(np.x,np.y+50,()=>np.id==='boss'?reportDialog():np.id==='board'?planDialog():tambonDialog(np.cl)); return; }
-  if(hub&&Math.abs(wx-hub.x)<150&&wy>hub.y-215&&wy<hub.y-40){ walkTo(hub.x,hub.y-30,()=>boardDialog()); return; } // อาคารสำนักงาน = ค้นหากลุ่ม
+  if(hub&&Math.abs(wx-hub.x)<150&&wy>hub.y-215&&wy<hub.y-40){ walkTo(hub.x,hub.y-30,()=>reportDialog()); return; } // อาคารสำนักงาน = รายงานผล
   walkTo(wx,wy,null);
 }
 function peekDialog(c){
