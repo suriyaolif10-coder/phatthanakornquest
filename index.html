@@ -263,7 +263,12 @@ const STATUS=[
 const ST=Object.fromEntries(STATUS.map(s=>[s.key,s]));
 function statusOf(s){return STATUS.find(x=>x.test(s||''))}
 // สถานะโครงการ "ระหว่างดำเนินคดี" ให้ขึ้นว่า กำลังดำเนินคดี (ยังนับรวมในกลุ่มดำเนินคดีเหมือนเดิม)
-function stOf(pay,proj){const st=statusOf(pay);return st&&st.key==='law'&&/ระหว่าง/.test(proj||'')?{...st,label:'กำลังดำเนินคดี'}:st}
+// สัญลักษณ์ตาชั่ง (กฎหมาย) บนป้ายกลุ่มคดี วาดเองเพื่อให้เหมือนกันทุกเครื่อง
+function drawScales(){ctx.save();ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineWidth=1.8;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(0,7);ctx.moveTo(-5,8);ctx.lineTo(5,8);ctx.moveTo(-8,-5);ctx.lineTo(8,-5);ctx.stroke();
+  for(const x of [-7,7]){ctx.beginPath();ctx.moveTo(x-3.5,2);ctx.lineTo(x,-5);ctx.lineTo(x+3.5,2);ctx.stroke();ctx.beginPath();ctx.arc(x,2,3.8,0,Math.PI);ctx.fill();}
+  ctx.restore()}
+function stOf(pay,proj){const st=statusOf(pay);return st&&st.key==='law'&&/ระหว่าง/.test(proj||'')?{...st,label:'กำลังดำเนินคดี',color:'#0b8f8a'}:st}
 // ผลการลงพื้นที่: EXP และนับว่า "เยี่ยมแล้วเดือนนี้" หรือไม่ (ต้องตรงกับ Code.gs)
 const RESULTS={
   paid:  {label:'รับชำระเงิน',          hint:'ได้รับเงินงวด',             exp:50, visit:true},
@@ -565,7 +570,7 @@ function drawHouse(h,t){
   ctx.fillStyle=paid?'#3d9a5b':vis?'#ffffff':c.st.color;ctx.strokeStyle=vis?'#3d9a5b':'#24321f';ctx.lineWidth=2.5;
   ctx.save();ctx.translate(x,by);ctx.scale(mk,mk);
   ctx.beginPath();ctx.arc(0,0,13,0,7);ctx.fill();ctx.stroke();
-  ctx.fillStyle=vis?'#3d9a5b':'#fff';ctx.font='600 16px Mitr, sans-serif';ctx.textAlign='center';ctx.fillText(paid?'★':vis?'✓':'!',0,6);
+  ctx.fillStyle=vis?'#3d9a5b':'#fff';ctx.font='600 16px Mitr, sans-serif';ctx.textAlign='center';if(!paid&&!vis&&c.st.key==='law') drawScales(); else ctx.fillText(paid?'★':vis?'✓':'!',0,6);
   ctx.restore();
   const pi=planIndex(c.key);
   if(pi>=0){const done=planItemDone(c.key),bx=x-44,by2=y-58;
