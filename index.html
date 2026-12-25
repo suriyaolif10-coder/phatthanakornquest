@@ -337,7 +337,8 @@ function parseRow(sheet,v){
   const vil=(addr.match(/หมู่บ้าน\s*(บ้าน[ก-๙]+)/)||addr.match(/(บ้าน(?!เลขที่)[ก-๙]+)\s*(?:ม\.|หมู่)/)||[])[1]||'';
   const pay=f(8);
   return {key:sheet+'|'+contract, sheet, prov:f(0), amp:f(1).replace(/^(อ\.|อำเภอ)\s*/,''), year:f(2), contract, project:project||'(ไม่มีชื่อโครงการ)', proposer:f(5), addr, tambon:tb, moo, vil,
-    loan:parseFloat(f(7).replace(/,/g,''))||0, pay, proj:f(9), st:statusOf(pay)};
+    loan:parseFloat(f(7).replace(/,/g,''))||0, pay, proj:f(9), st:statusOf(pay),
+    bal:f(10)!==''&&!isNaN(parseFloat(f(10).replace(/,/g,'')))?parseFloat(f(10).replace(/,/g,'')):null}; // คอลัมน์ K หนี้คงเหลือ (ถ้ามี)
 }
 
 // ตั้งชื่อพื้นที่ตามข้อมูลในชีต (อำเภอ/จังหวัด) และเติมตำบลให้แถวที่ที่อยู่ไม่มี ต.
@@ -979,11 +980,12 @@ function bossDialog(){
   const today=state.contracts.filter(c=>needsVisit(c)&&!visitedThisMonth(c)).sort((a,b)=>byPriority(a,b)||(dist(a)-dist(b))).slice(0,5);
   const players={};state.log.forEach(e=>players[e.player]=(players[e.player]||0)+(+e.exp||0));
   const ps=Object.entries(players).sort((a,b)=>b[1]-a[1]);
-  openModal(`<h2>พัฒนาการอำเภอ</h2><div class="row" style="margin:6px 0"><button class="btn pri" id="toReport">📄 ส่งรายงานประจำเดือน</button></div><p class="sub">“เดือนนี้เยี่ยมไปแล้ว ${s.visited} จาก ${s.need} กลุ่ม รับชำระ ${baht(s.collected)} ช่วยไปดูกลุ่มที่ถูกทวงถามครั้งที่ 2 ก่อนนะ บางกลุ่มลำบากจริงก็เสนอปรับโครงสร้างหนี้ได้”</p>
+  openModal(`<h2>พัฒนาการอำเภอ</h2><div class="row" style="margin:6px 0"><button class="btn pri" id="toReport">📄 ส่งรายงานประจำเดือน</button><button class="btn" id="toCert">📋 แบบรับรองลูกหนี้ระดับอำเภอ</button></div><p class="sub">“เดือนนี้เยี่ยมไปแล้ว ${s.visited} จาก ${s.need} กลุ่ม รับชำระ ${baht(s.collected)} ช่วยไปดูกลุ่มที่ถูกทวงถามครั้งที่ 2 ก่อนนะ บางกลุ่มลำบากจริงก็เสนอปรับโครงสร้างหนี้ได้”</p>
     <h3>เควสแนะนำวันนี้</h3><div class="list">${today.map(rowLi).join('')||'<p class="sub">เยี่ยมครบทุกกลุ่มแล้ว เก่งมาก!</p>'}</div>
     ${ps.length?`<h3>อันดับพัฒนากร (EXP)</h3><div class="list">${ps.map(([n,e],i)=>`<div class="li"><div class="t">${i+1}. ${esc(n)}<small>${rank(lvl(e).lv)} · Lv${lvl(e).lv}</small></div><b>${e}</b></div>`).join('')}</div>`:''}
     <div class="row"><button class="btn" data-close>ปิด</button></div>`);
   bindNav($('#modalBody'));
+  $('#toCert').onclick=()=>certDialog();
 }
 function questDialog(c){
   const paid=c.st.key==='paid';
@@ -1401,7 +1403,7 @@ async function importGoogleSheet(ssId,onProgress){
   const rows=[],sheets=new Set();
   for(const tab of tabs){
     onProgress&&onProgress(tab);
-    const v=await call('get_values',{spreadsheetId:ssId,range:"'"+String(tab).replace(/'/g,"''")+"'!A1:J3000"});
+    const v=await call('get_values',{spreadsheetId:ssId,range:"'"+String(tab).replace(/'/g,"''")+"'!A1:K3000"});
     const vals=(v&&(v.values||(v.valueRanges&&v.valueRanges[0]&&v.valueRanges[0].values)))||[];
     const yt=/^ปี\s*\d+/.test(String(tab).trim())?String(tab).trim():'';
     if(yt) sheets.add(yt);
@@ -1442,7 +1444,7 @@ function tableToRows(txt,raw,yearTab,rows,sheets,allowNoHeader){
   if(h<0){ if(!allowNoHeader) return; h=-1; }
   if(yearTab&&h>=0) sheets.add(yearTab);
   for(let i=h+1;i<txt.length;i++){
-    const v=[];for(let j=0;j<10;j++){let x=txt[i][j];const rv=raw&&raw[i]&&raw[i][j];
+    const v=[];for(let j=0;j<11;j++){let x=txt[i][j];const rv=raw&&raw[i]&&raw[i][j];
       if((j===2||j===3)&&typeof rv==='number') x=String(Math.round(rv)); // ปีงบ/เลขที่สัญญา ไม่ให้กลายเป็น 2.2E+11
       v.push(String(x==null?'':x).replace(/\s+/g,' ').trim())}
     if(!v[3]&&!v[4]) continue;
@@ -1907,8 +1909,72 @@ function zipStore(files){
   const all=[...parts,...central,end],out=new Uint8Array(all.reduce((a,b)=>a+b.length,0));let p=0;for(const x of all){out.set(x,p);p+=x.length}
   return out;
 }
+
+// ===================== แบบรับรองข้อมูลลูกหนี้ระดับอำเภอ =====================
+// นับจากทุกสัญญาในชีต (รวมกลุ่มที่ปิดโครงการ) แยกตามปีที่อนุมัติ หนี้คงเหลืออ่านจากคอลัมน์ K
+const isLaw=c=>/คดี/.test(c.proj);
+function lastSep30(){const d=new Date();const y=d.getFullYear()+543-(d.getMonth()<9?1:0);return '30 กันยายน '+y}
+function certData(){
+  const all=state.all, hasBal=all.some(c=>c.bal!=null);
+  const ys=[...new Set(all.map(c=>c.year).filter(Boolean))].sort();
+  const sum=(l,f)=>l.reduce((a,c)=>a+(f(c)||0),0);
+  const row=(y,l)=>{const bal=sum(l,c=>c.bal),lawBal=sum(l.filter(isLaw),c=>c.bal);
+    return {y,n:l.length,loan:sum(l,c=>c.loan),closed:l.filter(isClosed).length,open:l.filter(c=>!isClosed(c)&&!isLaw(c)).length,
+      law:l.filter(isLaw).length,balNoLaw:bal-lawBal,bal}};
+  const rows=ys.map(y=>row(y,all.filter(c=>c.year===y)));
+  const tot=row('รวม',all);
+  const c0=all.find(c=>c.amp)||{};
+  return {rows,tot,hasBal,amp:c0.amp||'',prov:c0.prov||''};
+}
+const n0=n=>n?(+n).toLocaleString('th-TH',{maximumFractionDigits:0}):'-';
+const n2=n=>n?(+n).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2}):'-';
+const CERT_H=['ปีที่อนุมัติ','จำนวนโครงการที่อนุมัติ','เงินที่อนุมัติ (บาท)','ปิดโครงการ','เปิดโครงการ','หนี้คงเหลือ ไม่รวมคดี (บาท)','ระหว่างดำเนินคดี','หนี้คงเหลือรวม (บาท)'];
+const certCells=(r,b)=>[r.y,n0(r.n),n0(r.loan),n0(r.closed),n0(r.open),b?n2(r.balNoLaw):'-',n0(r.law),b?n2(r.bal):'-'];
+function certMarkdown(d,f){
+  const md=s=>String(s).replace(/([|*_#`\\])/g,'\\$1');
+  const L=[];
+  L.push('**'+(d.amp?'อำเภอ'+d.amp:'')+(d.prov?' จังหวัด'+d.prov:'')+'** จำนวนโครงการและลูกหนี้คงเหลือ ณ วันที่ '+f.asof,'');
+  L.push('| '+CERT_H.join(' | ')+' |','|'+CERT_H.map(()=>'---').join('|')+'|');
+  d.rows.forEach(r=>L.push('| '+certCells(r,d.hasBal).map(md).join(' | ')+' |'));
+  L.push('| '+certCells(d.tot,d.hasBal).map(x=>'**'+md(x)+'**').join(' | ')+' |','');
+  L.push('ข้าพเจ้าขอรับรองข้อมูลดังกล่าวถูกต้องตามข้อเท็จจริง จึงลงลายมือชื่อไว้เป็นหลักฐาน','');
+  L.push('ลงชื่อ ........................................ ผู้รับรองข้อมูล');
+  L.push('('+(f.name||'........................................')+')');
+  L.push(f.pos||('พัฒนาการอำเภอ'+d.amp));
+  L.push('วันที่ ........ เดือน .................... พ.ศ. ........');
+  return L.join('\n');
+}
+function certDialog(){
+  const d=certData();
+  const f=state.cert=state.cert||{asof:lastSep30(),name:'',pos:''};
+  if(!f.pos) f.pos='พัฒนาการอำเภอ'+d.amp;
+  const title='แบบรับรองข้อมูลลูกหนี้ระดับอำเภอ';
+  openModal(`<h2>${title}</h2><p class="sub">${esc(d.amp?'อำเภอ'+d.amp:'')}${d.prov?' จังหวัด'+esc(d.prov):''} · นับทุกสัญญาในชีต ${d.tot.n} สัญญา รวมกลุ่มที่ปิดโครงการ</p>
+    ${d.hasBal?'':'<p class="err">ชีตนี้ไม่มีคอลัมน์ K "หนี้คงเหลือ" จึงไม่มียอดหนี้ในแบบรับรอง ให้เพิ่มยอดหนี้คงเหลือในคอลัมน์ K ของแท็บปี</p>'}
+    <div class="rptf"><div><label class="f" for="ctAsof">ข้อมูล ณ วันที่</label><input id="ctAsof" value="${esc(f.asof)}"></div>
+      <div><label class="f" for="ctName">ชื่อผู้รับรอง</label><input id="ctName" value="${esc(f.name)}" placeholder="เว้นว่างไว้เขียนเองได้"></div>
+      <div><label class="f" for="ctPos">ตำแหน่ง</label><input id="ctPos" value="${esc(f.pos)}"></div></div>
+    <div class="tbl"><table><thead><tr>${CERT_H.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+      ${d.rows.map(r=>`<tr>${certCells(r,d.hasBal).map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}
+      <tr>${certCells(d.tot,d.hasBal).map(x=>`<td><b>${esc(x)}</b></td>`).join('')}</tr></tbody></table></div>
+    <p class="err" id="ctErr"></p>
+    <div class="row"><button class="btn pri" id="ctWord">📄 ดาวน์โหลด Word</button><button class="btn" id="ctBack">กลับ</button><button class="btn" data-close>ปิด</button></div>`);
+  bindNav($('#modalBody'));
+  const read=()=>{f.asof=$('#ctAsof').value.trim()||lastSep30();f.name=$('#ctName').value.trim();f.pos=$('#ctPos').value.trim();return f};
+  $('#ctBack').onclick=()=>{read();bossDialog()};
+  $('#ctWord').onclick=async()=>{
+    const btn=$('#ctWord');btn.disabled=true;$('#ctErr').textContent='';
+    try{
+      const bytes=mdToDocx(title,certMarkdown(d,read()),{landscape:true,tblSz:28,numAlign:true,colW:[1150,1450,1900,1450,1450,2450,1500,2936]});
+      const r=await saveFile((title+' '+(d.amp?'อำเภอ'+d.amp:'')+' '+f.asof).replace(/[\\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim()+'.docx',bytes,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      if(r==='saved') $('#ctErr').innerHTML='<span style="color:#3d9a5b">บันทึกไฟล์ Word แล้ว ดูได้ในโฟลเดอร์ดาวน์โหลด หรือแอปไฟล์ของโทรศัพท์</span>';
+      else if(r==='started') $('#ctErr').innerHTML='<span style="color:#3d9a5b">เริ่มดาวน์โหลดแล้ว</span>';
+    }catch(err){$('#ctErr').textContent=err.message||String(err)}
+    btn.disabled=false;
+  };
+}
 // แปลง Markdown อย่างง่ายของรายงาน → document.xml
-function mdToDocx(title,md){
+function mdToDocx(title,md,o={}){
   const X=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const clean=t=>String(t).replace(/\\([|*_#`\\])/g,'$1');
   const run=(t,b)=>{ // รองรับ **ตัวหนา** ในบรรทัด
@@ -1916,8 +1982,9 @@ function mdToDocx(title,md){
       return `<w:r><w:rPr>${bold?'<w:b/><w:bCs/>':''}</w:rPr><w:t xml:space="preserve">${X(tx)}</w:t></w:r>`}).join('')};
   const para=(t,o={})=>`<w:p><w:pPr>${o.jc?`<w:jc w:val="${o.jc}"/>`:''}${o.ind?`<w:ind w:left="${o.ind}" w:hanging="${o.hang||0}"/>`:''}${o.first?'<w:ind w:firstLine="720"/>':''}<w:spacing w:after="${o.after??60}" w:line="240" w:lineRule="auto"/></w:pPr>${run(t,o.b)}</w:p>`;
   const tbl=rows=>{const bd='<w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="808080"/>`).join('')+'</w:tblBorders>';
-    return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${bd}<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>`+
-      rows.map((r,i)=>'<w:tr>'+r.map(c=>`<w:tc><w:tcPr>${i===0?'<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>':''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${run(c,i===0)}</w:p></w:tc>`).join('')+'</w:tr>').join('')+'</w:tbl>'+para('',{after:0})};
+    const cw=o.colW&&rows[0]&&o.colW.length===rows[0].length?o.colW:null;
+    return `<w:tbl><w:tblPr>${cw?`<w:tblW w:w="${cw.reduce((x,y)=>x+y,0)}" w:type="dxa"/><w:tblLayout w:type="fixed"/>`:'<w:tblW w:w="5000" w:type="pct"/>'}${bd}<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>${cw?'<w:tblGrid>'+cw.map(w=>`<w:gridCol w:w="${w}"/>`).join('')+'</w:tblGrid>':''}`+
+      rows.map((r,i)=>'<w:tr>'+r.map((c,j)=>`<w:tc><w:tcPr>${cw?`<w:tcW w:w="${cw[j]}" w:type="dxa"/>`:''}${i===0?'<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>':''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/>${o.numAlign&&(i===0?'<w:jc w:val="center"/>':j>0?'<w:jc w:val="right"/>':'<w:jc w:val="center"/>')||''}</w:pPr>${o.tblSz?run(c,i===0).replace(/<w:rPr>/g,`<w:rPr><w:sz w:val="${o.tblSz}"/><w:szCs w:val="${o.tblSz}"/>`):run(c,i===0)}</w:p></w:tc>`).join('')+'</w:tr>').join('')+'</w:tbl>'+para('',{after:0})};
   const out=[para(title,{jc:'center',b:true,after:200})];
   const lines=String(md).split('\n');let tb=null;
   const flush=()=>{if(tb){out.push(tbl(tb.filter(r=>!r.every(c=>/^-+$/.test(c.trim())))));tb=null}};
@@ -1927,7 +1994,7 @@ function mdToDocx(title,md){
     flush();
     const t=ln.replace(/\s+$/,'');
     if(!t){continue}
-    if(/^จึงเรียนมา/.test(t)){out.push(para(t,{first:true,after:240}));signing=true;continue}
+    if(/^(จึงเรียนมา|ข้าพเจ้าขอรับรอง)/.test(t)){out.push(para(t,{first:true,after:240}));signing=true;continue}
     if(signing){out.push(para(t,{jc:'right',after:0}));continue}
     if(/^## /.test(t)){out.push(para(t.slice(3),{b:true,after:60}));continue}
     if(/^- /.test(t)){out.push(para('• '+t.slice(2),{ind:720,hang:360}));continue}
@@ -1936,7 +2003,7 @@ function mdToDocx(title,md){
     out.push(para(t));
   }
   flush();
-  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${out.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1134" w:bottom="1134" w:left="1701" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${out.join('')}<w:sectPr>${o.landscape?'<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="680" w:right="1134" w:bottom="567" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/>':'<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1134" w:bottom="1134" w:left="1701" w:header="709" w:footer="709" w:gutter="0"/>'}</w:sectPr></w:body></w:document>`;
   const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="TH Sarabun New" w:hAnsi="TH Sarabun New" w:eastAsia="TH Sarabun New" w:cs="TH Sarabun New"/><w:sz w:val="32"/><w:szCs w:val="32"/><w:lang w:val="th-TH" w:eastAsia="en-US" w:bidi="th-TH"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
   const ct=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`;
   const rels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;

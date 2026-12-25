@@ -90,7 +90,7 @@ function apiLoad(p) {
     const name = sh.getName();
     if (DATA_SHEET_RE.test(name)) sheets.push(name); // ส่งชื่อแท็บปีไปด้วย แม้ยังไม่มีข้อมูล
     if (!DATA_SHEET_RE.test(name) || sh.getLastRow() < 2) return;
-    const v = sh.getRange(1, 1, sh.getLastRow(), 10).getDisplayValues();
+    const v = sh.getRange(1, 1, sh.getLastRow(), Math.min(11, Math.max(10, sh.getLastColumn()))).getDisplayValues(); // A–J + K หนี้คงเหลือ (ถ้ามี)
     for (let i = 1; i < v.length; i++) {
       if (String(v[i][3]).trim() || String(v[i][4]).trim()) rows.push({ sheet: name, v: v[i] });
     }
