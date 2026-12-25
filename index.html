@@ -1680,6 +1680,7 @@ function reportDialog(mk,f0,sc){
   const tbNames=clusters.map(c=>c.name);
   const grpList=state.all.filter(c=>!tbNow||c.tambon===tbNow).sort((a,b)=>a.project.localeCompare(b.project,'th'));
   openModal(`<h2>รายงานผู้บังคับบัญชา</h2>
+    <div class="row" style="margin:4px 0 8px"><button class="btn" id="toCert">📋 แบบรับรองลูกหนี้ระดับอำเภอ</button></div>
     <p class="sub">สร้างจากข้อมูลในเกม${DEMO&&!isFileId(state.ss.id)?' (ข้อมูลตัวอย่าง)':''} · แก้ช่องด้านล่างได้ ตัวรายงานจะเปลี่ยนตาม</p>
     <div class="ychips" role="group" aria-label="ระดับรายงาน" style="margin-bottom:8px">
       ${[['amp','รายอำเภอ'],['tb','รายตำบล'],['grp','รายกลุ่ม']].map(([k,l])=>`<button class="ybtn" style="--yc:#3d9a5b" data-lv="${k}" aria-pressed="${sc.level===k}">${l}</button>`).join('')}
@@ -1714,6 +1715,7 @@ function reportDialog(mk,f0,sc){
     if(g) reopen(curMk(),{level:'grp',key:g.key});
   });
   const ms=$('#rpMonth'); if(ms) ms.onchange=()=>reopen(ms.value,state.rptScope);
+  $('#toCert').onclick=()=>certDialog();
   const ts=$('#rpTb'); if(ts) ts.onchange=()=>{
     if(state.rptScope.level==='tb') return reopen(curMk(),{level:'tb',tb:ts.value});
     const g=state.all.filter(c=>!ts.value||c.tambon===ts.value).sort((a,b)=>a.project.localeCompare(b.project,'th'))[0];
@@ -1961,7 +1963,7 @@ function certDialog(){
     <div class="row"><button class="btn pri" id="ctWord">📄 ดาวน์โหลด Word</button><button class="btn" id="ctBack">กลับ</button><button class="btn" data-close>ปิด</button></div>`);
   bindNav($('#modalBody'));
   const read=()=>{f.asof=$('#ctAsof').value.trim()||lastSep30();f.name=$('#ctName').value.trim();f.pos=$('#ctPos').value.trim();return f};
-  $('#ctBack').onclick=()=>{read();bossDialog()};
+  $('#ctBack').onclick=()=>{read();reportDialog()};
   $('#ctWord').onclick=async()=>{
     const btn=$('#ctWord');btn.disabled=true;$('#ctErr').textContent='';
     try{
