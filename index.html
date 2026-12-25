@@ -295,6 +295,8 @@ function demoRows(cfg){ // ข้อมูลสมมติ โครงสร�
   tbs.forEach(([tb,c])=>{for(let i=0;i<c;i++){n++;const y=60+Math.floor(R()*8);const m=1+Math.floor(R()*14);
     rows.push({sheet:'ปี '+y,v:['หนองบัวลำภู',amp,'25'+y,'DEMO-'+String(n).padStart(4,'0'),pj[Math.floor(R()*pj.length)]+(R()<.4?' บ้านตัวอย่าง':''),
       'สมาชิกตัวอย่าง '+n,'ม.'+m+' ต.'+tb+' อ.'+amp+' (ข้อมูลตัวอย่าง)',(Math.round((60+R()*140))*1000).toLocaleString('en-US')+'.00',pick(),R()<.6?'เปิดโครงการ':'ปิดโครงการ']})}});
+  rows.forEach(r=>{const loan=parseFloat(r.v[7].replace(/,/g,''))||0, done=/ครบ/.test(r.v[8])||(/ปิด/.test(r.v[9])&&!/เปิด/.test(r.v[9]));
+    r.v[10]=done?'0.00':(Math.round(loan*(0.15+R()*0.85))).toLocaleString('en-US')+'.00'}); // หนี้คงเหลือสมมติ (คอลัมน์ K)
   return rows;
 }
 const api = {
